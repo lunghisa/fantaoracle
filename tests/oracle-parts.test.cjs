@@ -40,6 +40,8 @@ function motore(opts = {}) {
     'pVotoDaPerc', 'tassoVotoStagione', 'probabiliCopronoSquadra', 'pVotoDi', 'calibrazionePVoto']) vm.runInContext(fn(name), c);
   vm.runInContext(constante('PVOTO_CALIBRAZIONE'), c);
   vm.runInContext('const VALORE_SENZA_VOTO = 5.0;', c);
+  // costanti del motore lette dal sorgente vero, non ricopiate
+  for (const k of ['BASE_PORTIERI', 'BONUS_RIGORISTA']) { const m = html.match(new RegExp('const ' + k + ' = ([0-9.]+);')); assert(m, k + ' presente'); vm.runInContext('const ' + k + ' = ' + m[1] + ';', c); }
   if (opts.probabili) vm.runInContext('var probabiliState = ' + JSON.stringify({ map: opts.probabili }) + ';', c);
   vm.runInContext(constante('FATTORI_MOTORE'), c);
   return c;
@@ -67,11 +69,11 @@ test('La somma delle parti e la previsione pubblicata, con tutti i fattori acces
   assert.equal(lautaro.pVoto, 0.79); assert.equal(lautaro.titStatus, 'doubt');
   assert.ok(Math.abs(lautaro.parts.titAdj - 0.21 * (5 - lautaro.expSeGioca)) < 0.02, 'titAdj = (1-p)(5-expSeGioca)');
   assert.ok(lautaro.factors.some(f => /prende voto al 79%/.test(f)));
-  assert.equal(lautaro.parts.rigorista, 0.35);
+  assert.equal(lautaro.parts.rigorista, 0.1, 'rigorista: +0.1 dall\'1/12');
   assert.equal(lautaro.parts.consenso, 0.1, 'consigliato: +0.1 dal 30/10');
   assert.equal(lautaro.parts.infAdj, 0);
   // il numero pubblicato resta quello di prima: base + correzioni, 2 decimali
-  const seGioca = lautaro.parts.base + lautaro.parts.forma + lautaro.parts.oppAdj + 0.075 + 0.35 + 0.1;
+  const seGioca = lautaro.parts.base + lautaro.parts.forma + lautaro.parts.oppAdj + 0.075 + 0.1 + 0.1;
   assert.ok(Math.abs(lautaro.expSeGioca - seGioca) < 0.011, 'se gioca = base + correzioni');
 
   const bastoni = predici(c, { name: 'Bastoni', team: 'Inter', role: 'D', quotation: 18, fmReal: 6.7, mv: 6.2, pgv: 3 });
@@ -107,7 +109,7 @@ test('Senza calendario e senza voti: forma preseason, nessun fattore inventato, 
   const c2 = motore({ consigli: { bomber: { fascia: 1 } } });
   const b = predici(c2, { name: 'Bomber', team: 'Inter', role: 'A', quotation: 40, fmReal: 9.4, mv: 7.0, pgv: 12, rigorista: true }, { Bomber: { status: 'in', perc: 95 } });
   assert.equal(b.expected, 9.5);
-  assert.ok(b.parts.clamp < -0.3, 'il clamp ha lavorato');
+  assert.ok(b.parts.clamp < -0.1, 'il clamp ha lavorato');
   assert.ok(Math.abs(somma(b.parts) - b.expected) < 1e-9);
 });
 
@@ -116,9 +118,9 @@ test('Foto: compattaParts tiene 3 decimali e scarta gli zeri; togliere una parte
   const r = predici(c, { name: 'Nuovo', team: 'Inter', role: 'A', quotation: 20, fmReal: 7.1, mv: 6.5, pgv: 8, rigorista: true });
   const foto = c.compattaParts(r.parts);
   assert.equal(foto.csAdj, undefined); assert.equal(foto.titAdj, undefined); assert.equal(foto.bias, undefined);
-  assert.equal(foto.rigorista, 0.35); assert.equal(foto.homeAdj, 0.075);
+  assert.equal(foto.rigorista, 0.1); assert.equal(foto.homeAdj, 0.075);
   assert.ok(Math.abs(somma(foto) - r.expected) < 0.005 * Object.keys(r.parts).length);
-  assert.ok(Math.abs((r.expected - foto.rigorista) - (r.expected - 0.35)) < 1e-9);
+  assert.ok(Math.abs((r.expected - foto.rigorista) - (r.expected - 0.1)) < 1e-9);
   assert.equal(Object.keys(c.compattaParts(null)).length, 0);
 });
 
@@ -234,6 +236,10 @@ test('Portieri: la forma non entra, l\'avversario pesa il doppio; difensori inva
   const bastoni = predici(c, { name: 'Bastoni', team: 'Inter', role: 'D', quotation: 15 });
   const falcone = predici(c, { name: 'Falcone', team: 'Lecce', role: 'P', quotation: 10 });
   assert.equal(sommer.parts.forma, 0, 'portiere: nessuna forma');
+  // 1/12: stessa base per tutti i portieri, qualunque sia lo storico
+  assert.equal(sommer.parts.base, 6.2); assert.equal(falcone.parts.base, 6.2);
+  assert.ok(sommer.factors.some(f => /base uguale per tutti/.test(f)));
+  assert.ok(sommer.expected > falcone.expected, 'a pari base decide l\'avversario');
   assert.ok(bastoni.parts.forma > 0.1, 'difensore: la forma resta (' + bastoni.parts.forma + ')');
   assert.equal(bastoni.parts.oppAdj, 0.25, 'difensore contro il Lecce: tetto 0.25');
   assert.equal(sommer.parts.oppAdj, 0.5, 'portiere contro il Lecce: tetto 0.5');
@@ -248,3 +254,71 @@ test('Centrocampisti: avversario spento, anche con alta propensione al bonus', (
   assert.equal(barella.parts.homeAdj, 0.075, 'casa e trasferta restano, a meta peso');
   assert.ok(Math.abs(somma(barella.parts) - barella.expected) < 1e-9);
 });
+
+// 1/12/2026 (misura G13, decisione di Sacha): tre correzioni al motore e una alla misura.
+test('Portieri: base uguale anche con storici opposti, il difensore tiene la sua', () => {
+  const c = motore({ voti: [5, 6, 7].map(g => vg(g, { forte: voto('Inter', 7.5), scarso: voto('Inter', 5), difensore: voto('Inter', 7.5) })) });
+  const forte = predici(c, { name: 'Forte', team: 'Inter', role: 'P', quotation: 20 });
+  const scarso = predici(c, { name: 'Scarso', team: 'Inter', role: 'P', quotation: 5 });
+  const dif = predici(c, { name: 'Difensore', team: 'Inter', role: 'D', quotation: 20 });
+  assert.equal(forte.parts.base, 6.2); assert.equal(scarso.parts.base, 6.2);
+  assert.equal(forte.expected, scarso.expected, 'stessa partita, stesso indice');
+  assert.ok(dif.parts.base > 6.5, 'il difensore tiene la base dal suo storico (' + dif.parts.base + ')');
+  for (const x of [forte, scarso, dif]) assert.ok(Math.abs(somma(x.parts) - x.expected) < 1e-9);
+});
+
+test('Le probabili ufficiali vincono su infermeria, dubbio e news', () => {
+  const c = motore({ infermeria: { Ostigard: { stato: 'infortunato' }, Fermo: { stato: 'infortunato' } }, consigli: { dubbioso: { inf: 'dubbio' } } });
+  // in infermeria ma titolare al 90% nelle probabili: decide la percentuale
+  const ost = predici(c, { name: 'Ostigard', team: 'Inter', role: 'D', quotation: 10, fmReal: 6.2, mv: 6, pgv: 8 }, { Ostigard: { status: 'in', perc: 90 } });
+  assert.ok(Math.abs(ost.pVoto - Math.round(c.pVotoDaPerc(90) * 100) / 100) < 1e-9, 'p dalle probabili: ' + ost.pVoto);
+  assert.equal(ost.parts.infAdj, 0); assert.equal(ost.expected, ost.expSeGioca);
+  assert.ok(ost.factors.some(f => /in infermeria, ma nelle probabili ufficiali al 90%/.test(f)));
+  // in infermeria e senza percentuale: resta fermo
+  const fermo = predici(c, { name: 'Fermo', team: 'Inter', role: 'D', quotation: 10, fmReal: 6.2, mv: 6, pgv: 8 });
+  assert.equal(fermo.pVoto, 0.05); assert.ok(fermo.parts.infAdj < 0);
+  // in dubbio per una fonte minore, ma al 60% nelle probabili: 0.82, non 0.82 x 0.6
+  const dub = predici(c, { name: 'Dubbioso', team: 'Inter', role: 'C', quotation: 10, fmReal: 6.2, mv: 6, pgv: 8 }, { Dubbioso: { status: 'doubt', perc: 60 } });
+  assert.equal(dub.pVoto, 0.82); assert.equal(dub.parts.infAdj, 0);
+  // senza percentuale il dubbio pesa ancora
+  const dub2 = predici(c, { name: 'Dubbioso', team: 'Inter', role: 'C', quotation: 10, fmReal: 6.2, mv: 6, pgv: 8 });
+  assert.ok(dub2.pVoto < 0.7 && dub2.parts.infAdj < 0, 'senza probabili: ' + dub2.pVoto);
+  // news di infortunio (alerted) con il 90%: niente taglio a 0.4
+  const news = c.pVotoDi({ name: 'Okoye', team: 'Udinese' }, { status: 'in', perc: 90 }, { alerted: true });
+  assert.ok(news.p > 0.9 && news.causa === 'titolarita');
+  assert.equal(c.pVotoDi({ name: 'Okoye', team: 'Udinese' }, { status: 'in' }, { alerted: true }).p, 0.4, 'senza percentuale la news taglia ancora');
+});
+
+test('Undici e panchina: infermeria e news fermano solo chi non ha una percentuale', () => {
+  const c = { infermeriaDi: n => (n === 'A' || n === 'B') ? { stato: 'infortunato' } : null, probabiliDi: n => n === 'A' ? { perc: 80 } : n === 'D' ? { perc: 20 } : null };
+  vm.createContext(c); vm.runInContext(fn('fermoSenzaProbabili'), c);
+  const news = new Set(['C', 'D']);
+  assert.equal(c.fermoSenzaProbabili({ name: 'A' }, news), false, 'in infermeria ma nelle probabili');
+  assert.equal(c.fermoSenzaProbabili({ name: 'B' }, news), true, 'in infermeria, senza probabili');
+  assert.equal(c.fermoSenzaProbabili({ name: 'C' }, news), true, 'news, senza probabili');
+  assert.equal(c.fermoSenzaProbabili({ name: 'D' }, news), false, 'news, ma con percentuale (anche bassa: la pesa la titolarita)');
+  assert.equal(c.fermoSenzaProbabili({ name: 'E' }, news), false);
+  // la scelta dell'undici e l'ordine della panchina passano da qui
+  assert.ok(fn('oracleBestFormation').includes('fermoSenzaProbabili(p, alerted)'));
+  assert.ok(fn('ordinaPanchinaOracle').includes('fermoSenzaProbabili(p, alertedBench)'));
+});
+
+test('Rigorista: +0.1 nel motore e nella misura retro, dalla stessa costante', () => {
+  assert.match(html, /const BONUS_RIGORISTA = 0\.1;/);
+  assert.ok(fn('oraclePredictPlayer').includes('rigAdj = BONUS_RIGORISTA;'));
+  assert.ok(html.includes('if (rigoristi.has(key)) exp += BONUS_RIGORISTA;'));
+});
+
+test('Misura per fattore: casa/trasferta a ±0.075 e di nuovo tra i toccati', () => {
+  const c = motore();
+  const coppie = [
+    { key: 'a', exp: 6.575, reale: 6.8, parts: { base: 6.5, homeAdj: 0.075 } },
+    { key: 'b', exp: 6.225, reale: 6.0, parts: { base: 6.3, homeAdj: -0.075 } },
+    { key: 'c', exp: 6.04, reale: 6.0, parts: { base: 6.0, forma: 0.04 } },
+  ];
+  const m = c.misuraPerFattore(coppie, coppie);
+  const riga = k => m.righe.find(r => r.k === k);
+  assert.equal(riga('homeAdj').toccati, 2, '±0.075 conta');
+  assert.equal(riga('forma').toccati, 0, 'sotto 0.05 non conta');
+});
+

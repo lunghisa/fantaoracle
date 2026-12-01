@@ -241,6 +241,32 @@ L'Oracle è passato da mockup a motore reale, in più passi:
     rimessi a mano il 24/11 con una scrittura diretta sul database (copia
     dei due campi dal file di Premier, 20 rigoristi).
 
+22. **Tre correzioni al motore dopo la misura G13 (1/12/2026, decisione di
+    Sacha).** Misurate sulle foto G9–G13, 1256 titolari probabili con voto.
+    (a) **Portieri: base uguale per tutti** (`BASE_PORTIERI` 6.2). Lo storico
+    del portiere non spiega il suo fantavoto (voto medio corr −0.04,
+    fantavoto medio 0.09, gol subiti medi 0.10 su 82 casi); lo spiega
+    l'attacco avversario (0.44). Tra Caprile e Okoye l'indice di prima
+    sceglieva bene 1 volta su 4, il solo avversario 3 su 4.
+    (b) **Le probabili ufficiali vincono su infermeria, dubbio e news**
+    (`pVotoDi`, `fermoSenzaProbabili`): con una percentuale nelle probabili
+    decide quella. In infermeria ma titolari almeno al 70%: 15 volte su 15
+    hanno preso voto e il motore li dava al 5%; tra 40 e 69%: 17 su 23. Per
+    le news (taglio a 0.4) non c'è misura sulle foto, che non le contengono:
+    seguono la stessa regola per coerenza, casi visti Okoye e Adopo al 90%.
+    Vale anche nella scelta dell'undici e nell'ordine della panchina.
+    (c) **Rigorista da +0.35 a +0.1** (`BONUS_RIGORISTA`, motore e misura
+    retro): su 62 rigoristi titolari il fantavoto non supera l'indice più di
+    quanto dica già la loro media; rispetto agli altri centrocampisti e
+    attaccanti il +0.35 li gonfiava di 0.45.
+    Non toccati: la forma (spenta migliora di poco in media ma peggiora in
+    due giornate su cinque: da rimisurare dopo la G15) e casa/trasferta
+    (scarto reale di stagione 0.10, il motore ne mette 0.15).
+    **Misura:** la tabella per fattore contava i contributi da 0.1 in su e
+    dal 10/11 non vedeva più casa/trasferta (±0.075): soglia portata a 0.05.
+    **Da ricordare:** l'indice ha lo stesso errore medio della media di ruolo
+    (0.64): serve a ordinare, non a indovinare il voto.
+
 10. **Rigoristi designati.** Pannello in Admin → Listone ("🎯 RIGORISTI
     DESIGNATI"): righe `Squadra: Nome`. Il salvataggio aggiorna il listone
     attivo su Supabase (flag `rigorista` dentro il campo `players` già

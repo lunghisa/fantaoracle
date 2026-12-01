@@ -4723,7 +4723,7 @@ body::before { opacity:.2; }
           <label class="admin-field-label">🎯 RIGORISTI DESIGNATI</label>
           <p class="section-desc" style="margin-top:0">
             Una riga per giocatore, formato <code>Squadra: Nome Giocatore</code> (es. <code>Inter: Lautaro Martinez</code>).
-            Al salvataggio aggiorna il listone attivo; l'Oracle applica un bonus (+0.35) ai giocatori marcati.
+            Al salvataggio aggiorna il listone attivo; l'Oracle applica un bonus (+0.1) ai giocatori marcati.
           </p>
           <textarea class="admin-field-input" id="adminRigoristiInput" oninput="segnaModificaRigoristi()" rows="8"
             style="font-family:'DM Mono',monospace;font-size:13px;resize:vertical;line-height:1.6"
@@ -6572,7 +6572,8 @@ function resetListinoToBuiltin() {
 // ORACLE ENGINE v1 — predizioni reali + auto-correzione
 // ============================================================
 // Modello: punteggio atteso per la prossima giornata =
-//   base (fantamedia reale FM, fallback fm indicativa)
+//   base (fantamedia reale FM, fallback fm indicativa; per i portieri dall'1/12/2026
+//     e uguale per tutti: BASE_PORTIERI)
 //   ⊕ forma (media ultimi voti reali registrati, peso 35%)
 //   ⊕ forza avversario (rating attacco dal listone; dal 10/11/2026 solo per P e D,
 //     doppia per i portieri, che non hanno la forma)
@@ -6813,6 +6814,19 @@ function oracleFormSamples(p) {
 // fisse -1.0/-1.5 implicavano, a meta tra "entra la panchina" e "si gioca in
 // 10"). Da ritarare con la calibrazione che la misura mostra dalla G9.
 const VALORE_SENZA_VOTO = 5.0;
+// PORTIERI: stessa base per tutti (1/12/2026, decisione di Sacha dopo la
+// misura G13). Sulle foto G9-G13 (82 portieri titolari) lo storico del
+// portiere non spiega il suo fantavoto: voto medio corr -0.04, fantavoto
+// medio 0.09, gol subiti medi 0.10. Lo spiega l'attacco avversario (corr
+// 0.44; coi gol subiti -0.44). Con la base propria l'indice ordinava male:
+// tra Caprile e Okoye 1 volta giusta su 4, il solo avversario 3 su 4.
+// 6.2 e la base media dei portieri titolari nelle stesse foto.
+const BASE_PORTIERI = 6.2;
+// RIGORISTA: da +0.35 a +0.1 (1/12/2026, decisione di Sacha). Su 62
+// rigoristi titolari (foto G9-G13) il fantavoto non supera l'indice piu di
+// quanto dica gia la loro media, che i rigori segnati li contiene: rispetto
+// agli altri centrocampisti e attaccanti il +0.35 li gonfiava di 0.45.
+const BONUS_RIGORISTA = 0.1;
 const PVOTO_CALIBRAZIONE = [[0, 0.10], [20, 0.27], [50, 0.48], [55, 0.79], [80, 0.94], [100, 0.97]];
 function pVotoDaPerc(perc) {
   const x = Math.max(0, Math.min(100, Number(perc) || 0));
@@ -6855,7 +6869,15 @@ function pVotoDi(p, tsig, dispo) {
   else if (tasso != null) { base = Math.max(0.05, Math.min(0.97, tasso)); fonte = 'storico'; }
   else { base = 0.90; fonte = 'default'; } // nessuna informazione: nessun peso sul numero
   let pf = base, causa = 'titolarita';
-  if (dispo.infermeria) { pf = 0.05; causa = 'disponibilita'; }
+  // LE PROBABILI UFFICIALI VINCONO (1/12/2026, decisione di Sacha). Se il
+  // giocatore ha una percentuale nelle probabili, vale quella: infermeria,
+  // dubbio e news non la tagliano piu. Foto G9-G13: in infermeria ma dati
+  // titolari almeno al 70% hanno preso voto 15 volte su 15 (e avevano p 0.05);
+  // tra il 40 e il 69% 17 su 23. Infermeria e news restano la fonte per chi
+  // nelle probabili non c'e.
+  const ufficiali = !!(tsig && tsig.perc != null);
+  if (ufficiali) { /* decide la percentuale */ }
+  else if (dispo.infermeria) { pf = 0.05; causa = 'disponibilita'; }
   else if (dispo.alerted) { pf = Math.min(base, 0.4); causa = 'disponibilita'; }
   else if (dispo.inDubbio) { pf = base * 0.6; causa = 'disponibilita'; }
   return { p: Math.round(pf * 100) / 100, base: Math.round(base * 100) / 100, fonte, causa };
@@ -6883,6 +6905,10 @@ function oraclePredictPlayer(p, ratings, alerted, titSig) {
     const w = p.pgv / (p.pgv + 6); // K=6: a 6 presenze pesa 50/50
     base = w * p.fmReal + (1 - w) * prior;
     if (p.pgv < 5) factors.push('campione ridotto (' + p.pgv + ' presenze): stima prudente');
+  }
+  if (p.role === 'P') {
+    base = BASE_PORTIERI;
+    factors.push('portiere: base uguale per tutti, decide l\'avversario');
   }
 
   // PROPENSIONE AL BONUS (cold-start): fmReal - mv = bonus medio a gara.
@@ -6996,7 +7022,11 @@ function oraclePredictPlayer(p, ratings, alerted, titSig) {
   let infAdj = 0;
   const infermeria = infermeriaDi(p.name);
   const inDubbio = infermeria ? null : infDubbioDi(p.name);
-  if (infermeria) {
+  const percUfficiale = (titSig && titSig[p.name] && titSig[p.name].perc != null) ? titSig[p.name].perc : null;
+  if (percUfficiale != null && (infermeria || inDubbio || alerted.has(p.name))) {
+    // segnalato, ma con una percentuale nelle probabili: decide quella (vedi pVotoDi)
+    factors.unshift('🩹 segnalato ' + (infermeria ? 'in infermeria' : inDubbio ? 'in dubbio' : 'nelle news') + ', ma nelle probabili ufficiali al ' + percUfficiale + '%: valgono le probabili');
+  } else if (infermeria) {
     conf = Math.min(conf, 25);
     risk = 'news infortunio'; // stessa corsia dei rischi gia gestiti a valle
     factors.unshift('🚑 ' + infermeria.stato + ' (infermeria ' + (infermeria.fonte || 'Fantacalcio.it') + ')' + (infermeria.nota ? ' — ' + infermeria.nota.slice(0, 90) : ''));
@@ -7056,9 +7086,9 @@ function oraclePredictPlayer(p, ratings, alerted, titSig) {
   // 7. RIGORISTA DESIGNATO (da listone, marcato dall'admin)
   let rigAdj = 0;
   if (p.rigorista) {
-    rigAdj = 0.35;
+    rigAdj = BONUS_RIGORISTA;
     exp += rigAdj;
-    factors.push('🎯 rigorista designato (+0.35)');
+    factors.push('🎯 rigorista designato (+' + BONUS_RIGORISTA + ')');
   }
 
   // 8. CONSENSO FONTI (fasce dei consigli delle testate, pubblicate
@@ -7227,17 +7257,30 @@ function runOracleEngine(silent) {
   return true;
 }
 
+// Fermo per infortunio o squalifica: lo dicono infermeria o news E il
+// giocatore non ha una percentuale nelle probabili ufficiali. Stessa regola
+// di pVotoDi, usata da scelta dell'undici e ordine della panchina.
+function fermoSenzaProbabili(p, alerted) {
+  if (!p || !p.name) return false;
+  const prob = (typeof probabiliDi === 'function') ? probabiliDi(p.name) : null;
+  if (prob && prob.perc != null) return false;
+  return !!(infermeriaDi(p.name) || (alerted && alerted.has(p.name)));
+}
+
 // ---- MODULO OTTIMALE secondo l'Oracolo ----
 function oracleBestFormation() {
   const all = [...players.starters,...players.bench].filter(p => p && p.name && p.name !== '---' && !p.isEmpty);
   if (!all.length) return null;
   const alerted = getAlertedPlayerNames();
-  const unavailable = p => alerted.has(p.name) || infermeriaDi(p.name) || (p._oracleInfo && p._oracleInfo.titStatus === 'out');
+  // Infermeria e news fermano solo chi non ha una percentuale nelle
+  // probabili ufficiali (1/12/2026): con la percentuale decide quella.
+  const fermo = p => fermoSenzaProbabili(p, alerted);
+  const unavailable = p => fermo(p) || (p._oracleInfo && p._oracleInfo.titStatus === 'out');
   // Probabilita di forfait, per la copertura panchina del confronto moduli:
   // infortunati/squalificati sono fuori quasi certi, per gli altri decide la
   // percentuale delle probabili ufficiali; le news come ripiego.
   const riskOf = p => {
-    if (infermeriaDi(p.name) || alerted.has(p.name)) return 1;
+    if (fermo(p)) return 1;
     const prob = (typeof probabiliDi === 'function') ? probabiliDi(p.name) : null;
     if (prob) return Math.max(0.05, (100 - prob.perc) / 100);
     const t = p._oracleInfo && p._oracleInfo.titStatus;
@@ -7781,7 +7824,7 @@ function ordinaPanchinaOracle(candidati) {
   const alertedBench = getAlertedPlayerNames();
   const RUOLO_PANCA = { A: 0, C: 1, D: 2, P: 3 };
   const fasciaSub = p => {
-    if (infermeriaDi(p.name) || alertedBench.has(p.name)) return 2;
+    if (fermoSenzaProbabili(p, alertedBench)) return 2;
     const t = p._oracleInfo && p._oracleInfo.titStatus;
     return t === 'out' ? 1 : 0;
   };
@@ -15455,7 +15498,9 @@ function misuraPerFattore(coppie, voci) {
   if (!conParts.length) return null;
   const con = statMisura(conParts);
   const parte = (x, k) => (haParts(x) && typeof x.parts[k] === 'number') ? x.parts[k] : 0;
-  const tocca = (x, k) => Math.abs(parte(x, k)) >= 0.1;
+  // Soglia 0.05 (era 0.1): dal 10/11 casa/trasferta vale ±0.075 e con la
+  // soglia vecchia il fattore risultava "non usato" (G12 e G13 non misurate).
+  const tocca = (x, k) => Math.abs(parte(x, k)) >= 0.05;
   const righe = FATTORI_MOTORE.map(([k, label]) => {
     const toccati = conParts.filter(c => tocca(c, k)).length;
     const inFoto = (voci || []).filter(v => tocca(v, k)).length;
@@ -15473,7 +15518,7 @@ function misuraPerFattore(coppie, voci) {
 // con i soli ingredienti STORICIZZATI nel cloud: voti admin delle giornate
 // precedenti (base + forma, stessi pesi del motore: 0.65/0.35), consenso
 // fonti della giornata (global_consigli, +0.1 ai consigliati), casa/trasferta (±0.075),
-// rigorista (+0.35 dal listone attivo). Poi la confronta con l'andamento
+// rigorista (+0.1 dal listone attivo, come il motore). Poi la confronta con l'andamento
 // reale della giornata, sulla STESSA scala del motore (formSignal).
 // NON è la previsione completa che vedevano gli utenti: probabili,
 // infermeria e ricalibrazione non sono storicizzate e restano fuori —
@@ -15531,7 +15576,7 @@ async function misuraOracleRetro() {
         if (casa !== null) exp += casa ? 0.075 : -0.075;
         const cns = (consigliPerG[G.giornata] || {})[key];
         exp += consAdjDi(cns);
-        if (rigoristi.has(key)) exp += 0.35;
+        if (rigoristi.has(key)) exp += BONUS_RIGORISTA;
         coppie.push({ key, exp, reale });
       });
       if (!coppie.length) continue;
@@ -15642,7 +15687,7 @@ async function misuraOracleRetro() {
       + perFattore.map(pf => '<div style="margin-top:12px;font-family:\'DM Mono\',monospace;font-size:12px">'
         + '<div style="color:var(--muted);margin-bottom:4px"><span style="color:var(--oracle)">G' + pf.g + ' ❄</span> per fattore · ' + pf.n + ' confronti · MAE ' + pf.mae.toFixed(2) + ' · scarto ' + segno(pf.bias) + ' — cosa succede togliendo SOLO quel fattore</div>'
         + '<table style="width:100%;border-collapse:collapse">'
-        + '<tr style="color:var(--muted);text-align:right"><th style="text-align:left;padding:4px">fattore</th><th title="giocatori con |contributo| ≥ 0.1: con voto / in tutta la foto">toccati</th><th title="MAE senza il fattore (variazione: sotto zero = togliendolo l\'errore cala)">MAE senza</th><th title="scarto medio senza il fattore (variazione del valore assoluto: sotto zero = togliendolo si avvicina a zero)">scarto senza</th><th>verdetto</th></tr>'
+        + '<tr style="color:var(--muted);text-align:right"><th style="text-align:left;padding:4px">fattore</th><th title="giocatori con |contributo| ≥ 0.05: con voto / in tutta la foto">toccati</th><th title="MAE senza il fattore (variazione: sotto zero = togliendolo l\'errore cala)">MAE senza</th><th title="scarto medio senza il fattore (variazione del valore assoluto: sotto zero = togliendolo si avvicina a zero)">scarto senza</th><th>verdetto</th></tr>'
         + pf.righe.map(r => {
           const vuoto = r.toccati === 0;
           const verdetto = vuoto ? 'non usato sui confronti'
