@@ -6394,15 +6394,18 @@ function lettoreLeghe(origine) {
     const avviso = document.createElement('div');
     avviso.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#160f2c;color:#fff;padding:10px 16px;border-radius:10px;font:14px sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.5)';
     document.body.appendChild(avviso);
-    const squadre = []; let firmaPrima = '';
+    const squadre = []; const firmaDi = g => g.map(x => x[0]).join(',');
     for (let n = 0; n < ids.length; n++) {
       const id = ids[n];
       avviso.textContent = 'FantaOracle: leggo le rose, ' + (n + 1) + ' di ' + ids.length + '…';
-      if (!location.pathname.endsWith('/' + id)) await vai('/' + alias + '/view/rosters/' + id);
-      let g = [];
-      for (let k = 0; k < 40; k++) { g = righe(); const firma = g.map(x => x[0]).join(','); if (g.length && firma !== firmaPrima && location.pathname.endsWith('/' + id)) break; await attendi(250); }
-      firmaPrima = g.map(x => x[0]).join(',');
-      if (!g.length) { avviso.remove(); alert('FantaOracle: non riesco a leggere la rosa ' + (n + 1) + '. Riprova.'); return; }
+      // Se si cambia squadra, la tabella sullo schermo e ancora quella di
+      // prima finche la pagina non si aggiorna: si aspetta che CAMBI, non
+      // basta che l'indirizzo sia quello nuovo.
+      let vecchia = null;
+      if (!location.pathname.endsWith('/' + id)) { vecchia = firmaDi(righe()); await vai('/' + alias + '/view/rosters/' + id); }
+      let g = [], letta = false;
+      for (let k = 0; k < 60; k++) { g = righe(); if (g.length && firmaDi(g) !== vecchia && location.pathname.endsWith('/' + id)) { letta = true; break; } await attendi(250); }
+      if (!letta || squadre.some(sq => firmaDi(sq.g) === firmaDi(g))) { avviso.remove(); alert('FantaOracle: non riesco a leggere la rosa ' + (n + 1) + '. Riprova.'); return; }
       squadre.push({ n: nomeDi(id), c: crediti(), g });
     }
     avviso.remove();
