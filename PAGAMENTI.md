@@ -380,6 +380,22 @@ secondo account admin o guarda che Polar segni 1 attivazione su 1.
 - I regali contano in `subscriptions` con prezzo 0: l'incasso vero è
   negli ordini Polar di chi ha comprato.
 
+## Versione dell'API Polar (8/12/2026)
+
+Polar ritira la versione 2026-04 l'11 gennaio 2027 e sposta il default
+sulla 2027-01, con rotture annunciate. Per non seguire il default:
+
+- `api/checkout.js` e `api/gift-redeem.js` mandano `Polar-Version: 2026-10`
+  su ogni chiamata (commit 65ed32d; valore provato contro la produzione
+  prima del deploy: accettato, niente 404).
+- L'endpoint webhook su Polar (Settings → Webhooks) ha la SUA versione,
+  separata: Sacha l'ha portata da 2026-04 a 2026-10 l'8/12 dal pannello.
+  La firma resta "Legacy signing": NON premere "Reset Secret", il reset
+  passerebbe allo schema Standard Webhooks che il nostro handler non parla.
+- Il salto alla 2027-01 va provato in sandbox prima, con calma: tra i
+  cambi annunciati, lista prodotti obbligatoria nei checkout (già ok da
+  noi) e credenziale mono-organizzazione per l'ingestione eventi.
+
 ## Cose ancora aperte
 
 - Regali a pagamento (4.99 singolo, pacchetto lega): prodotti da creare
