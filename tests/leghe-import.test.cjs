@@ -84,3 +84,21 @@ test('Il lettore basta a se stesso: nessun riferimento all\'app, e su una pagina
   // legge solo la pagina: nessuna chiamata di rete
   assert.ok(!/fetch\(|XMLHttpRequest|apileague/.test(src));
 });
+test('Pulsante "Aggiorna da Leghe": pagina Rose della lega giusta e eta delle rose',()=>{
+  const c={listone:{source:'uploaded',legheAlias:'fagioli-per-tutti',lettoDaLeghe:'2026-12-08T10:49:50.000Z'},activeLeagueId:'altra',currentUser:{id:'u'},encodeURIComponent};
+  vm.createContext(c);for(const n of ['urlRoseSuLeghe','etaRoseLega','rigaRoseLegaHtml'])vm.runInContext(fn(n),c);
+  assert.equal(c.urlRoseSuLeghe(),'https://leghe.fantacalcio.it/fagioli-per-tutti/view/rosters');
+  const t=new Date('2026-12-08T10:49:50.000Z').getTime();
+  let e=c.etaRoseLega(t+3600e3);assert.equal(e.origine,'rose lette da Leghe Fantacalcio');assert.match(e.quando,/^oggi alle /);assert.equal(e.vecchie,false);
+  e=c.etaRoseLega(t+86400e3);assert.match(e.quando,/^ieri alle /);
+  e=c.etaRoseLega(t+4*86400e3);assert.equal(e.quando,'4 giorni fa');assert.equal(e.vecchie,true);
+  assert.match(c.rigaRoseLegaHtml(),/Aggiorna da Leghe/);
+  // senza lettura diretta: vale la data del file, e l'indirizzo ripiega sull'id della lega
+  c.listone={source:'uploaded',uploadedDate:'2026-11-21T09:13:12.392Z'};
+  assert.equal(c.etaRoseLega(new Date('2026-12-08T12:00:00Z').getTime()).origine,'rose dal file caricato');
+  assert.equal(c.urlRoseSuLeghe(),'https://leghe.fantacalcio.it/altra/view/rosters');
+  // listone ufficiale (nessun file di lega) o admin: niente riga
+  c.listone={source:'cloud_admin'};assert.equal(c.etaRoseLega(),null);assert.equal(c.rigaRoseLegaHtml(),'');
+  c.listone={source:'uploaded',uploadedDate:'2026-11-21T09:13:12.392Z'};c.currentUser={is_admin:true};assert.equal(c.rigaRoseLegaHtml(),'');
+});
+

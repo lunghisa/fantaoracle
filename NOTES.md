@@ -291,6 +291,12 @@ L'Oracle è passato da mockup a motore reale, in più passi:
       fragili sono i selettori `ui-team-card`, `ui-player-card`, la quarta
       colonna (costo) e la riga "Crediti". Il file resta la rete di sicurezza.
     - Da telefono il segnalibro è scomodo: lì resta il file.
+    - **Pulsante "Aggiorna da Leghe"** (tab Oracle sotto "consiglio calcolato",
+      e scheda squadra in Dashboard): dice quanto sono vecchie le rose (`etaRoseLega`,
+      arancione dai 3 giorni) e apre la pagina Rose della lega (`urlRoseSuLeghe`:
+      alias salvato all'import in `listone.legheAlias`, altrimenti l'id della lega).
+      Non legge niente da solo: un sito non può leggere le pagine di un altro.
+      Per un clic unico servirebbe un'estensione del browser, non fatta.
 
 10. **Rigoristi designati.** Pannello in Admin → Listone ("🎯 RIGORISTI
     DESIGNATI"): righe `Squadra: Nome`. Il salvataggio aggiorna il listone

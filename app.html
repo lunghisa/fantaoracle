@@ -4266,6 +4266,7 @@ body::before { opacity:.2; }
               <span class="hero-dot">·</span>
               <span id="heroLeagueCount">0 squadre in lega</span>
             </div>
+            <div class="hero-team-meta" id="heroRoseLeghe" style="display:none;margin-top:4px"></div>
           </div>
           <button class="hero-switch-btn" onclick="openMyTeamSwitcher()" title="Cambia la tua squadra">
             CAMBIA
@@ -5809,6 +5810,9 @@ function updateLeagueBanner() {
     }
   }
   
+  const rigaRose = document.getElementById('heroRoseLeghe');
+  if (rigaRose) { const h = rigaRoseLegaHtml(); rigaRose.innerHTML = h; rigaRose.style.display = h ? '' : 'none'; }
+
   // Hero team protagonista: visibile se c'è una squadra selezionata
   if (wrap && empty) {
     if (myTeam) {
@@ -6297,7 +6301,9 @@ function importaDaLeghe(dati) {
   if (listone && listone.source === 'uploaded') {
     listone.creditiSquadre = Object.fromEntries(dati.squadre.filter(sq => sq.c != null && sq.c !== '').map(sq => [sq.n, Number(sq.c)]));
     listone.lettoDaLeghe = new Date(dati.letto || Date.now()).toISOString();
+    listone.legheAlias = String(dati.lega);
     saveListinoToStorage();
+    try { updateLeagueBanner(); } catch (e) {}
     if (typeof scheduleCloudSync === 'function') scheduleCloudSync();
   }
   return true;
@@ -6366,6 +6372,38 @@ function mostraConfermaImportLeghe() {
     scarta();
     if (importaDaLeghe(dati)) setTimeout(() => showToast('✅ Rose aggiornate da Leghe Fantacalcio' + (a.entrano.length || a.escono.length ? ': ' + a.entrano.length + ' entrati, ' + a.escono.length + ' usciti' : '')), 2400);
   };
+}
+
+// "Aggiorna da Leghe": dall'app non si puo leggere la pagina di un altro
+// sito, quindi il pulsante porta alla pagina Rose giusta, dove si preme il
+// segnalibro. Accanto, quanto sono vecchie le rose che l'Oracle sta usando.
+function urlRoseSuLeghe() {
+  const alias = (listone && listone.legheAlias) || activeLeagueId || '';
+  return alias ? 'https://leghe.fantacalcio.it/' + encodeURIComponent(alias) + '/view/rosters' : 'https://leghe.fantacalcio.it';
+}
+function apriRoseSuLeghe() {
+  window.open(urlRoseSuLeghe(), '_blank', 'noopener');
+  showToast('Sulla pagina Rose premi il preferito ⚡ Aggiorna FantaOracle. Non ce l\'hai? Dashboard → istruzioni per esportare.');
+}
+// → { origine, quando, vecchie } oppure null se la lega non ha un file suo.
+function etaRoseLega(adesso) {
+  if (!listone || listone.source !== 'uploaded') return null;
+  const daLeghe = !!listone.lettoDaLeghe;
+  const t = new Date(listone.lettoDaLeghe || listone.uploadedDate || '').getTime();
+  if (!isFinite(t)) return null;
+  const ora = adesso || Date.now();
+  const giorno = d => { const x = new Date(d); return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
+  const giorni = Math.round((giorno(ora) - giorno(t)) / 86400000);
+  const hhmm = new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  const quando = giorni <= 0 ? 'oggi alle ' + hhmm : giorni === 1 ? 'ieri alle ' + hhmm : giorni + ' giorni fa';
+  return { origine: daLeghe ? 'rose lette da Leghe Fantacalcio' : 'rose dal file caricato', quando, giorni, vecchie: giorni >= 3 };
+}
+function rigaRoseLegaHtml() {
+  if (!currentUser || currentUser.is_admin || !activeLeagueId) return '';
+  const eta = etaRoseLega();
+  if (!eta) return '';
+  return '<span' + (eta.vecchie ? ' style="color:var(--orange)"' : '') + '>' + eta.origine + ' ' + eta.quando + '</span>'
+    + ' · <a href="#" onclick="apriRoseSuLeghe();return false" style="color:var(--oracle);text-decoration:underline;text-underline-offset:2px">Aggiorna da Leghe ↗</a>';
 }
 
 // IL LETTORE. Non viene mai chiamato dall'app: viene trasformato in testo e
@@ -8412,6 +8450,8 @@ function renderOracleCalcolato() {
   let dopoCalcio = false;
   try { const pc = primoCalcioCorrente(); dopoCalcio = !!(pc && pc.ts && Date.now() > pc.ts); } catch (e) {}
   if (dopoCalcio) testo += ' · <span style="color:var(--orange)">giornata in corso: la foto della vigilia resta quella</span>';
+  const rose = rigaRoseLegaHtml();
+  if (rose) testo += '<div style="margin-top:4px">' + rose + '</div>';
   el.innerHTML = testo;
   el.style.display = '';
 }
