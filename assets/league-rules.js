@@ -214,21 +214,27 @@
   // portieri meno i gol subiti attesi, piu la porta inviolata per la sua
   // probabilita (Poisson: e^-gol attesi).
   //
-  // Retro-calcolo G6-G14 con QUESTE funzioni, giornata per giornata e coi
-  // soli dati precedenti (2826 casi, regole Premier): livello centrato in
-  // ogni quinto (previsto 5.83/6.10/6.28/6.50/7.01, reale 5.82/6.01/6.22/
-  // 6.42/7.00); correlazione col reale P 0.18, D 0.19, C 0.17, A 0.25;
-  // errore medio 1.08 punti contro 1.09 di "media del ruolo per tutti".
-  // Vale quindi come LIVELLO, non come pronostico del singolo: da mostrare
-  // sempre con la forchetta. Chi ha meno di 3 presenze e sovrastimato di
-  // 0.24 (250 casi): chi entra poco prende voti piu bassi della media.
+  // Retro-calcolo G6-G14 con QUESTE funzioni e questi pesi, giornata per
+  // giornata e coi soli dati precedenti (2826 casi, regole Premier): livello
+  // centrato in ogni quinto (previsto 5.85/6.10/6.28/6.50/7.00, reale 5.83/
+  // 6.01/6.22/6.43/6.98); correlazione col reale P 0.18, D 0.18, C 0.17,
+  // A 0.25; errore medio 1.08 punti contro 1.09 di "media del ruolo per
+  // tutti". Vale quindi come LIVELLO, non come pronostico del singolo: da
+  // mostrare sempre con la forchetta.
+  // Limiti misurati: chi ha meno di 3 presenze e sovrastimato di 0.24 (250
+  // casi: chi entra poco prende voti piu bassi della media); i portieri sono
+  // sottostimati di 0.2 in media e di 0.4 nel terzo con piu gol attesi (178
+  // casi, dentro il rumore: da riguardare con piu giornate).
+  // Kt (quanto si crede ai gol di una squadra): a 4 i gol subiti attesi alti
+  // erano esagerati (quarto piu alto: 2.14 previsti, 1.88 veri); a 8 tornano
+  // in tutti i quarti (1.04/1.31/1.59/1.98 previsti, 1.06/1.39/1.73/1.86 veri).
   // Totale di un undici (2700 undici per modulo, pescati tra i meglio
-  // previsti di squadre diverse): 4-3-3 atteso 72.1, reale 71.9, scarto
+  // previsti di squadre diverse): 4-3-3 atteso 72.0, reale 71.7, scarto
   // tipico 6.5 punti (modello 6.5); il reale cade nella forchetta 81 volte
-  // su 100. Soglie gol: >=66 previsto 82% reale 83, >=72 51/46, >=78 18/18.
+  // su 100. Soglie gol: >=66 previsto 82% reale 81, >=72 50/46, >=78 18/17.
   // Gli scarti per ruolo (sd) sono quelli misurati: P 2.0, D 1.3, C 1.7, A 2.2.
   // ============================================================
-  const FV_MODEL=Object.freeze({Kv:4,Kb:16,Kt:4,pesoPriori:20,golMedi:1.3,casa:1.1,gamma:0.5,votoPerGol:0.15,
+  const FV_MODEL=Object.freeze({Kv:4,Kb:16,Kt:8,pesoPriori:20,golMedi:1.3,casa:1.1,gamma:0.5,votoPerGol:0.15,
     priori:Object.freeze({P:{v:6.1,b:-1.1},D:{v:6.0,b:0},C:{v:6.05,b:0.35},A:{v:6.0,b:0.75}}),
     sd:Object.freeze({P:2.0,D:1.3,C:1.7,A:2.3}),legame:1.09,quantile:1.2816});
   // Regole classiche, per le leghe di cui non conosciamo il regolamento.
