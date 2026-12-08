@@ -362,6 +362,12 @@ secondo account admin o guarda che Polar segni 1 attivazione su 1.
 - Per un secondo beneficio (i regali a pagamento) il suo id va aggiunto a
   `POLAR_GIFT_BENEFIT_IDS` con la virgola, poi serve un nuovo deploy.
 
+- Il codice arrivato dal link `#regalo=` resta nel browser per 7 giorni
+  (`REGALO_ATTESA_GIORNI`), non nella sola scheda: così sopravvive alla
+  conferma via mail, che apre una scheda nuova. "Non ora" lo toglie dal
+  browser e lo lascia solo nella scheda. Se la mail viene aperta in un
+  altro browser il codice non c'è: va ritoccato il link.
+
 ### Limiti noti
 
 - **Rimborso di un regalo**: Polar revoca la chiave, ma chi l'ha già

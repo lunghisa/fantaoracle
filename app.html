@@ -15880,14 +15880,42 @@ function codiceRegaloDaFrammento(frammento) {
   try { grezzo = decodeURIComponent(grezzo); } catch (e) {}
   return codiceRegaloPulito(grezzo);
 }
+// Il codice in attesa si tiene NEL BROWSER, non nella sola scheda: chi si
+// registra con email e password conferma l'indirizzo da una mail, che apre
+// una scheda nuova, e li la memoria di scheda e vuota. Dopo REGALO_ATTESA_GIORNI
+// viene dimenticato. La memoria di scheda resta come riserva, per i browser
+// che rifiutano l'altra.
+const REGALO_ATTESA_GIORNI = 7;
+function mettiDaParteRegalo(codice) {
+  const pulito = codiceRegaloPulito(codice);
+  if (!pulito) return;
+  try { localStorage.setItem(REGALO_KEY, JSON.stringify({ c: pulito, t: Date.now() })); } catch (e) {}
+  try { sessionStorage.setItem(REGALO_KEY, pulito); } catch (e) {}
+}
+function dimenticaRegalo() {
+  try { localStorage.removeItem(REGALO_KEY); } catch (e) {}
+  try { sessionStorage.removeItem(REGALO_KEY); } catch (e) {}
+}
 function raccogliRegaloDaUrl() {
   const codice = codiceRegaloDaFrammento(location.hash);
   if (codice === null) return;
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
   if (!codice) { showToast('❌ Il codice regalo nel link non si legge: scrivilo a mano in Dashboard → Abbonamento.'); return; }
-  try { sessionStorage.setItem(REGALO_KEY, codice); } catch (e) {}
+  mettiDaParteRegalo(codice);
 }
 function regaloInAttesa() {
+  try {
+    const grezzo = localStorage.getItem(REGALO_KEY);
+    if (grezzo) {
+      const v = JSON.parse(grezzo);
+      const eta = Date.now() - Number(v && v.t);
+      if (v && eta >= 0 && eta <= REGALO_ATTESA_GIORNI * 86400000) {
+        const c = codiceRegaloPulito(v.c);
+        if (c) return c;
+      }
+      localStorage.removeItem(REGALO_KEY);
+    }
+  } catch (e) { try { localStorage.removeItem(REGALO_KEY); } catch (e2) {} }
   try { return codiceRegaloPulito(sessionStorage.getItem(REGALO_KEY)); } catch (e) { return ''; }
 }
 function messaggioRegalo(esito) {
@@ -15920,7 +15948,7 @@ async function riscattaCodiceRegalo(codice) {
       currentUser.plan = 'year';
       currentUser.plan_tier = 'base';
       currentUser.plan_period = data.plan_period;
-      try { sessionStorage.removeItem(REGALO_KEY); } catch (e) {}
+      dimenticaRegalo();
       return { ok: true, plan_period: data.plan_period };
     }
     return { error: data.error || 'errore', until: data.until };
@@ -15942,7 +15970,7 @@ async function riscattaRegalo(btnEl) {
   if (!codice) { showToast(messaggioRegalo({ error: 'codice_non_valido' })); return; }
   if (!currentUser || !currentSession) {
     // Il codice si mette da parte: dopo l'accesso lo si ritrova gia scritto.
-    try { sessionStorage.setItem(REGALO_KEY, codice); } catch (e) {}
+    mettiDaParteRegalo(codice);
     showToast('Accedi o crea un account: il codice ti aspetta qui.');
     if (typeof openAuthModal === 'function') openAuthModal();
     return;
@@ -16006,8 +16034,13 @@ function mostraRegaloInAttesa() {
     + '<button id="regaloSheetSi" class="fo-btn fo-btn--oro" style="flex:2;font-family:\'Bebas Neue\',sans-serif;letter-spacing:2px">ATTIVA IL REGALO</button>'
     + '</div>';
   document.body.appendChild(sheet);
-  // "Non ora" non butta il codice: resta scritto nella casella in Dashboard.
-  document.getElementById('regaloSheetNo').onclick = () => sheet.remove();
+  // "Non ora" non butta il codice: resta scritto nella casella in Dashboard
+  // finche la scheda e aperta. Si toglie pero dalla memoria del browser,
+  // altrimenti la domanda tornerebbe a ogni ingresso per una settimana.
+  document.getElementById('regaloSheetNo').onclick = () => {
+    try { localStorage.removeItem(REGALO_KEY); } catch (e) {}
+    sheet.remove();
+  };
   document.getElementById('regaloSheetSi').onclick = async () => {
     const b = document.getElementById('regaloSheetSi');
     b.disabled = true; b.textContent = 'CONTROLLO…';
@@ -16015,7 +16048,7 @@ function mostraRegaloInAttesa() {
     showToast(messaggioRegalo(esito));
     if (esito.ok) { dopoRegaloAttivato(); return; }
     // Un codice che non vale non va riproposto a ogni ingresso.
-    if (esito.error !== 'errore' && esito.error !== 'non_autenticato') { try { sessionStorage.removeItem(REGALO_KEY); } catch (e) {} }
+    if (esito.error !== 'errore' && esito.error !== 'non_autenticato') dimenticaRegalo();
     sheet.remove();
     if (typeof renderPlanBanner === 'function') renderPlanBanner();
   };

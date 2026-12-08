@@ -184,3 +184,62 @@ test('Server regalo: il pagamento ordinario non e stato toccato',()=>{
   assert.ok(w.includes("plan: 'year', plan_tier: 'base', plan_period: 'season'"),'chi si abbona dopo un regalo torna a season e perde la scadenza');
   assert.ok(!w.includes('gift'));
 });
+
+// ---------- codice in attesa: deve sopravvivere alla conferma via mail ----------
+function memoria(){const m=new Map();return{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v));},removeItem:k=>{m.delete(k);},_m:m};}
+function attesa(locale,scheda,adesso){
+  const c={localStorage:locale,sessionStorage:scheda,Date:class extends Date{static now(){return adesso;}},JSON,Number,String};
+  vm.createContext(c);
+  vm.runInContext(['codiceRegaloPulito','mettiDaParteRegalo','dimenticaRegalo','regaloInAttesa'].map(fn).join('\n')+'\n'+riga('const REGALO_KEY =')+riga('const REGALO_ATTESA_GIORNI ='),c);
+  return c;
+}
+
+test('Regalo in attesa: il codice si ritrova in una scheda nuova dello stesso browser',()=>{
+  const browser=memoria();const t0=il('2026-12-09T10:00:00Z');
+  attesa(browser,memoria(),t0).mettiDaParteRegalo(' FO-ABCD1234-EF56 ');
+  // la mail di conferma apre un'altra scheda: memoria di scheda vuota
+  assert.equal(attesa(browser,memoria(),t0+10*60000).regaloInAttesa(),'FO-ABCD1234-EF56');
+  assert.equal(attesa(browser,memoria(),t0+6*GIORNO).regaloInAttesa(),'FO-ABCD1234-EF56','ancora buono al sesto giorno');
+});
+
+test('Regalo in attesa: dopo sette giorni viene dimenticato',()=>{
+  const browser=memoria();const t0=il('2026-12-09T10:00:00Z');
+  attesa(browser,memoria(),t0).mettiDaParteRegalo('FO-ABCD1234-EF56');
+  assert.equal(attesa(browser,memoria(),t0+8*GIORNO).regaloInAttesa(),'');
+  assert.equal(browser._m.size,0,'la voce scaduta viene tolta');
+});
+
+test('Regalo in attesa: una voce rovinata o con data nel futuro non vale e viene tolta',()=>{
+  const t0=il('2026-12-09T10:00:00Z');
+  for(const rotto of ['non json','{"c":"<script>","t":'+t0+'}','{"c":"FO-ABCD1234-EF56"}','{"c":"FO-ABCD1234-EF56","t":'+(t0+GIORNO)+'}','null','[]']){
+    const browser=memoria();browser.setItem('fantaoracle_regalo_v1',rotto);
+    assert.equal(attesa(browser,memoria(),t0).regaloInAttesa(),'',rotto);
+    assert.equal(browser._m.size,0,rotto);
+  }
+});
+
+test('Regalo in attesa: se il browser rifiuta la memoria resta quella di scheda',()=>{
+  const chiuso={getItem(){throw new Error('no');},setItem(){throw new Error('no');},removeItem(){throw new Error('no');}};
+  const scheda=memoria();const c=attesa(chiuso,scheda,il('2026-12-09'));
+  c.mettiDaParteRegalo('FO-ABCD1234-EF56');
+  assert.equal(c.regaloInAttesa(),'FO-ABCD1234-EF56');
+  c.dimenticaRegalo();
+  assert.equal(c.regaloInAttesa(),'');
+});
+
+test('Regalo in attesa: dimenticare svuota entrambe le memorie, e un codice senza forma non si salva',()=>{
+  const browser=memoria(),scheda=memoria();const c=attesa(browser,scheda,il('2026-12-09'));
+  c.mettiDaParteRegalo('corto');
+  assert.equal(browser._m.size+scheda._m.size,0);
+  c.mettiDaParteRegalo('FO-ABCD1234-EF56');
+  assert.equal(browser._m.size+scheda._m.size,2);
+  c.dimenticaRegalo();
+  assert.equal(browser._m.size+scheda._m.size,0);
+  assert.equal(c.regaloInAttesa(),'');
+});
+
+test('Regalo in attesa: nessuna scrittura diretta della chiave fuori dalle tre funzioni',()=>{
+  const fuori=html.replace(fn('mettiDaParteRegalo'),'').replace(fn('dimenticaRegalo'),'').replace(fn('regaloInAttesa'),'');
+  assert.equal((fuori.match(/sessionStorage\.(setItem|removeItem)\(REGALO_KEY/g)||[]).length,0);
+  assert.equal((fuori.match(/localStorage\.setItem\(REGALO_KEY/g)||[]).length,0);
+});
