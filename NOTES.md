@@ -467,3 +467,6 @@ Oracle deve usare per tutte le leghe i voti Fantacalcio caricati dall'admin, anc
 Oracle andamento (2026-09-08): fonte admin Fantacalcio unica; indice euristico indipendente dal profilo lega. Eventi: voto base + segnale attività limitato (gol 0.6, assist 0.4, tetto 1.5), non bonus regolamentari né previsione in punti. Fantavoti legacy usati come proxy dichiarato. Modificatore separato come preferenza contenuta per formazione (0.15 del bonus storico, massimo 0.9). Rimossi risultati esatti H2H e precisione in fantapunti; snapshot form-v2 esclusi dalla calibrazione legacy. 33 test superati. Occorre ricaricare i file admin esistenti per avere eventi nel cloud; non effettuato automaticamente.
 
 0.8 Beta: dettagli del rilascio e limiti dei controlli in reports/verifica-lancio-0.8.md. Test carico limitato alle pagine pubbliche; 100/100 percorsi riusciti. Contatti di entrambe le leghe mascherati.
+
+0.9 Beta (8/12/2026): dettagli del rilascio, prove e limiti in reports/verifica-lancio-0.9.md. Etichetta nel piè di pagina di `app.html`. 100 test locali. **Non rifare la prova di carico a raffica contro la produzione**: 600 richieste in due raffiche da una macchina hanno fatto scattare il controllo di sicurezza di Vercel sulla home (403 per i client automatici; i browser veri passano).
+
