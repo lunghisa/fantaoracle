@@ -344,6 +344,24 @@ codice dal portale cliente, incollalo nella casella. Deve comparire la riga
 `gift-sandbox` in `subscriptions`. Poi riprova lo stesso codice con un
 secondo account admin o guarda che Polar segni 1 attivazione su 1.
 
+### Stato all'8/12 sera: acceso, con il codice delle leghe di Sacha
+
+- Su Vercel (Production) ci sono `POLAR_ORGANIZATION_ID` e
+  `POLAR_GIFT_BENEFIT_IDS`. Il server risponde 401 senza token, non più
+  500 `non_configurato`.
+- Su Polar, in produzione: beneficio License Keys "FantaOracle, le mie
+  leghe" con **20 attivazioni**, consegnato da un prodotto una tantum
+  **gratuito** e privato, "FantaOracle, accesso leghe". Sacha ne ha preso
+  un codice solo, per i 18 compagni delle sue due leghe. Il Checkout Link
+  di quel prodotto va tenuto cancellato: chi lo avesse otterrebbe un altro
+  codice da 20 posti.
+- Primo riscatto vero fatto da Sacha come admin: riga `gift` in
+  `subscriptions` e `plan_period = 'gift:2027-06-30'` sul suo profilo,
+  controllate nel database. È l'unico collaudo dal vero; la sandbox non è
+  stata usata e `POLAR_SANDBOX_ORGANIZATION_ID` non è impostata.
+- Per un secondo beneficio (i regali a pagamento) il suo id va aggiunto a
+  `POLAR_GIFT_BENEFIT_IDS` con la virgola, poi serve un nuovo deploy.
+
 ### Limiti noti
 
 - **Rimborso di un regalo**: Polar revoca la chiave, ma chi l'ha già
@@ -358,8 +376,9 @@ secondo account admin o guarda che Polar segni 1 attivazione su 1.
 
 ## Cose ancora aperte
 
-- Regali: prodotti e benefici da creare su Polar, variabili su Vercel,
-  link in `REGALO_LINK`, prezzo del pacchetto lega da decidere
+- Regali a pagamento (4.99 singolo, pacchetto lega): prodotti da creare
+  su Polar, link in `REGALO_LINK`, prezzo del pacchetto da decidere. Il
+  riscatto invece è acceso, vedi "Stato all'8/12 sera" qui sopra
 
 - Verifica dell'account Polar di produzione: senza, non si incassa
 - `.aab` per il Play Store: costruito, non firmato, rinviato di proposito
