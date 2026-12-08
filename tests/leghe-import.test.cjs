@@ -107,4 +107,21 @@ test('Giocatore fuori dalla Serie A: l\'asterisco di Leghe non entra nel nome',(
   const righe=c.righeRoseDaVoci([{squadra:'SSC Dinomite',id:'2845',costo:0,nome:'Piana *'},{squadra:'SSC Dinomite',id:'6482',costo:30}]);
   assert.equal(righe[1][0],'PIANA');
 });
+test('Da telefono: "Aggiorna da Leghe" apre le Rose e al ritorno propone il file',()=>{
+  const aperti=[],toast=[],creati=[];let tocco=true;
+  const el=()=>({style:{},set innerHTML(v){this._h=v;},get innerHTML(){return this._h;},remove(){this.rimosso=true;},click(){this.cliccato=true;}});
+  const nodi={};
+  const c={window:null,listone:{legheAlias:'fagioli-per-tutti'},activeLeagueId:'x',encodeURIComponent,showToast:m=>toast.push(m),Date,
+    document:{visibilityState:'visible',getElementById:id=>nodi[id]||null,createElement:()=>{const e=el();creati.push(e);return e;},body:{appendChild:e=>{nodi[e.id]=e;nodi.fileLegheNo=el();nodi.fileLegheSi=el();}},addEventListener(){}}};
+  c.window={open:u=>aperti.push(u),matchMedia:q=>({matches:q.includes('coarse')?tocco:false})};
+  vm.createContext(c);for(const n of ['urlRoseSuLeghe','suTelefono','apriRoseSuLeghe','proponiFileDopoLeghe'])vm.runInContext(fn(n),c);
+  c.apriRoseSuLeghe();
+  assert.equal(aperti[0],'https://leghe.fantacalcio.it/fagioli-per-tutti/view/rosters');assert.match(toast[0],/Esporta XLSX/);assert.ok(c.window._attesaFileLeghe>0);
+  c.proponiFileDopoLeghe();
+  assert.equal(creati.length,1,'compare il pannello');assert.match(creati[0].innerHTML,/SCEGLI IL FILE/);assert.equal(c.window._attesaFileLeghe,null);
+  nodi.listinoUploadInput=el();nodi.fileLegheSi.onclick();assert.equal(nodi.listinoUploadInput.cliccato,true,'il pulsante apre la scelta del file');
+  delete nodi.fileLegheSheet;c.proponiFileDopoLeghe();assert.equal(creati.length,1,'senza un\'attesa aperta non compare niente');
+  // da computer: nessuna attesa, si parla del preferito
+  tocco=false;c.apriRoseSuLeghe();assert.match(toast[1],/preferito/);assert.equal(c.window._attesaFileLeghe,null);
+});
 

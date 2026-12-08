@@ -5978,6 +5978,11 @@ function openImportHelpModal() {
       <div style="margin-top:18px;padding:12px;background:rgba(168,110,245,0.05);border-left:3px solid var(--oracle);border-radius:8px;font-size:13px;color:var(--muted);line-height:1.5">
         💡 Il file contiene tutte le squadre della lega: dopo l'upload, FantaOracle ti chiederà quale fantasquadra sei tu.
       </div>
+      <div style="margin-top:14px;padding:14px;background:rgba(168,110,245,0.06);border:1px solid rgba(168,110,245,0.25);border-radius:10px;font-size:13px;color:var(--text);line-height:1.6">
+        <strong style="color:var(--oracle)">📱 Da telefono.</strong> Apri Leghe Fantacalcio <strong>dal browser</strong>, non dall'app: lì, nella pagina <strong>Rose</strong>, c'è il pulsante <strong>Esporta XLSX</strong>.
+        Toccalo, poi torna qui e scegli il file appena scaricato.
+        <div style="margin-top:10px"><a href="#" onclick="document.getElementById('importHelpModal').remove();apriRoseSuLeghe();return false" style="display:inline-block;padding:8px 14px;border-radius:8px;background:var(--oracle);color:#fff;font-weight:700;text-decoration:none">Apri le Rose su Leghe ↗</a></div>
+      </div>
       <div style="margin-top:14px;padding:14px;background:rgba(245,197,66,0.06);border:1px solid rgba(245,197,66,0.25);border-radius:10px;font-size:13px;color:var(--text);line-height:1.6">
         <strong style="color:var(--gold)">⚡ Senza file, da computer.</strong> Se il mercato della tua lega cambia spesso:
         trascina questo pulsante nella barra dei preferiti, apri la pagina <strong>Rose</strong> della tua lega su Leghe Fantacalcio e premilo.
@@ -6383,10 +6388,41 @@ function urlRoseSuLeghe() {
   const alias = (listone && listone.legheAlias) || activeLeagueId || '';
   return alias ? 'https://leghe.fantacalcio.it/' + encodeURIComponent(alias) + '/view/rosters' : 'https://leghe.fantacalcio.it';
 }
+// Telefono o tablet: schermo a tocco senza mouse. Li il preferito non si
+// usa, la strada e il file: Rose → Esporta XLSX → scegli il file qui.
+function suTelefono() {
+  try { return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches); } catch (e) { return false; }
+}
 function apriRoseSuLeghe() {
   window.open(urlRoseSuLeghe(), '_blank', 'noopener');
-  showToast('Sulla pagina Rose premi il preferito ⚡ Aggiorna FantaOracle. Non ce l\'hai? Dashboard → istruzioni per esportare.');
+  if (suTelefono()) {
+    // Al ritorno nell'app si propone subito di scegliere il file scaricato.
+    window._attesaFileLeghe = Date.now();
+    showToast('Su Leghe tocca "Esporta XLSX", poi torna qui: ti chiedo il file.');
+  } else {
+    showToast('Sulla pagina Rose premi il preferito ⚡ Aggiorna FantaOracle. Non ce l\'hai? Dashboard → istruzioni per esportare.');
+  }
 }
+// Chi torna da Leghe dopo aver esportato trova il pulsante gia pronto,
+// senza dover cercare dove si carica il file.
+function proponiFileDopoLeghe() {
+  const t = window._attesaFileLeghe;
+  if (!t || Date.now() - t > 20 * 60000 || document.getElementById('fileLegheSheet')) return;
+  window._attesaFileLeghe = null;
+  const sheet = document.createElement('div');
+  sheet.id = 'fileLegheSheet';
+  sheet.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:5600;background:#160f2c;border-top:1px solid rgba(168,110,245,0.4);border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,0.6)';
+  sheet.innerHTML = '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;letter-spacing:2px;color:var(--oracle)">HAI ESPORTATO LE ROSE?</div>'
+    + '<div style="font-size:13px;color:var(--text);line-height:1.5;margin-top:6px">Scegli il file che hai appena scaricato da Leghe Fantacalcio: di solito e il primo tra i download.</div>'
+    + '<div style="display:flex;gap:10px;margin-top:14px">'
+    + '<button id="fileLegheNo" class="fo-btn fo-btn--neutro" style="flex:1">Non ora</button>'
+    + '<button id="fileLegheSi" class="fo-btn fo-btn--oro" style="flex:2;font-family:\'Bebas Neue\',sans-serif;letter-spacing:2px">SCEGLI IL FILE</button>'
+    + '</div>';
+  document.body.appendChild(sheet);
+  document.getElementById('fileLegheNo').onclick = () => sheet.remove();
+  document.getElementById('fileLegheSi').onclick = () => { sheet.remove(); const inp = document.getElementById('listinoUploadInput'); if (inp) inp.click(); };
+}
+try { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') proponiFileDopoLeghe(); }); } catch (e) {}
 // → { origine, quando, vecchie } oppure null se la lega non ha un file suo.
 function etaRoseLega(adesso) {
   if (!listone || listone.source !== 'uploaded') return null;
