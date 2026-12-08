@@ -6378,10 +6378,14 @@ function lettoreLeghe(origine) {
     const attendi = ms => new Promise(r => setTimeout(r, ms));
     const alias = location.pathname.split('/')[1];
     if (location.hostname !== 'leghe.fantacalcio.it' || !alias || alias === 'login') { alert('FantaOracle: apri prima la tua lega su leghe.fantacalcio.it, poi premi di nuovo.'); return; }
-    const vai = async percorso => { history.pushState({}, '', percorso); window.dispatchEvent(new PopStateEvent('popstate')); await attendi(300); };
-    const idSquadre = () => [...new Set([...document.querySelectorAll('ui-team-card[data-size="default"] nz-card[data-id]')].map(e => e.getAttribute('data-id')))];
-    if (!/\/view\/rosters/.test(location.pathname) || idSquadre().length === 0) {
-      await vai('/' + alias + '/view/rosters');
+    // Ci si muove come farebbe l'utente: con un clic sulle schede. Cambiare
+    // l'indirizzo a mano (pushState) a volte lasciava la pagina vuota.
+    const carte = () => [...document.querySelectorAll('ui-team-card[data-size="default"] nz-card[data-id]')];
+    const idSquadre = () => [...new Set(carte().map(e => e.getAttribute('data-id')))];
+    const apri = id => { const c = carte().find(e => e.getAttribute('data-id') === id); if (c) (c.closest('ui-team-card') || c).click(); };
+    if (idSquadre().length === 0) {
+      const voce = [...document.querySelectorAll('a, button, li, span, div')].find(e => e.children.length === 0 && e.textContent.trim() === 'Rose');
+      if (voce) voce.click();
       for (let k = 0; k < 40 && idSquadre().length === 0; k++) await attendi(250);
     }
     const ids = idSquadre();
@@ -6402,7 +6406,7 @@ function lettoreLeghe(origine) {
       // prima finche la pagina non si aggiorna: si aspetta che CAMBI, non
       // basta che l'indirizzo sia quello nuovo.
       let vecchia = null;
-      if (!location.pathname.endsWith('/' + id)) { vecchia = firmaDi(righe()); await vai('/' + alias + '/view/rosters/' + id); }
+      if (!location.pathname.endsWith('/' + id)) { vecchia = firmaDi(righe()); apri(id); }
       let g = [], letta = false;
       for (let k = 0; k < 60; k++) { g = righe(); if (g.length && firmaDi(g) !== vecchia && location.pathname.endsWith('/' + id)) { letta = true; break; } await attendi(250); }
       if (!letta || squadre.some(sq => firmaDi(sq.g) === firmaDi(g))) { avviso.remove(); alert('FantaOracle: non riesco a leggere la rosa ' + (n + 1) + '. Riprova.'); return; }
