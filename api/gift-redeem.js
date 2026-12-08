@@ -33,6 +33,9 @@ const POLAR_API = {
   production: 'https://api.polar.sh',
   sandbox: 'https://sandbox-api.polar.sh',
 };
+// Senza questo header Polar usa la versione di default, che cambia a ogni
+// rilascio trimestrale (il prossimo: gennaio 2027, con rotture annunciate).
+const POLAR_VERSION = '2026-10';
 const FINE_STAGIONE = '2027-06-30';
 const ATTESA_MS = 8000;
 
@@ -71,7 +74,7 @@ function polar(base, azione, corpo) {
   return fetch(`${base}/v1/customer-portal/license-keys/${azione}`, {
     method: 'POST',
     signal: AbortSignal.timeout(ATTESA_MS),
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Polar-Version': POLAR_VERSION },
     body: JSON.stringify(corpo),
   });
 }

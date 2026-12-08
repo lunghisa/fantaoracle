@@ -20,6 +20,9 @@ const POLAR_API = {
   sandbox: 'https://sandbox-api.polar.sh',
   production: 'https://api.polar.sh',
 };
+// Senza questo header Polar usa la versione di default, che cambia a ogni
+// rilascio trimestrale (il prossimo: gennaio 2027, con rotture annunciate).
+const POLAR_VERSION = '2026-10';
 
 export default async function handler(req, res) {
   // Nessun CORS permissivo qui: questa funzione la chiama solo la nostra
@@ -73,6 +76,7 @@ export default async function handler(req, res) {
       headers: {
         Authorization: `Bearer ${POLAR_TOKEN}`,
         'Content-Type': 'application/json',
+        'Polar-Version': POLAR_VERSION,
       },
       body: JSON.stringify({
         products: [PRODUCT_ID],
