@@ -2737,6 +2737,7 @@
     margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);
   }
   .pli-oracle { font-size: 11px; color: var(--oracle); font-family: 'DM Mono', monospace; flex-shrink: 0; }
+  .token-fv { font-family: 'DM Mono', monospace; font-size: 10px; line-height: 1.15; color: var(--gold); text-align: center; white-space: nowrap; }
 
   .ai-header { text-align: center; margin-bottom: 32px; }
   .ai-header h2 {
@@ -15683,7 +15684,9 @@ function renderField() {
         const ctxTok = oracleMatchContext(p);
         if (ctxTok) vsTok = (ctxTok.home ? ' · vs ' : ' · @ ') + ctxTok.opponent;
       } catch (e) {}
-      token.title = `${roleLabel(role)} · indice Oracle orientativo ${score.toFixed(1)}${vsTok} — click per sostituire`;
+      // Fantavoto atteso sotto il nome, solo in modalita Oracle e se c'e una stima.
+      const fvTok = (currentMode === 'oracle' && p._oracleInfo && p._oracleInfo.fv) ? p._oracleInfo.fv.atteso : null;
+      token.title = `${roleLabel(role)} · indice Oracle orientativo ${score.toFixed(1)}${fvTok !== null ? ' · fantavoto atteso ' + fvTok.toFixed(1) : ''}${vsTok} — click per sostituire`;
       token.addEventListener('click', (ev) => {
         ev.stopPropagation();
         showPlayerDetail(p);
@@ -15705,6 +15708,7 @@ function renderField() {
           ${p.rigorista ? '<div class="token-rig" title="Rigorista designato">RIG</div>' : ''}
         </div>
         <div class="token-name" style="${isAlerted?'color:#ff8a8a;font-weight:700':''}">${escapeHtml(p.name)}</div>
+        ${fvTok !== null ? `<div class="token-fv" title="Fantavoto atteso con le regole della lega, se prende voto">fv ${fvTok.toFixed(1)}</div>` : ''}
         <div class="token-fixture">${playerFixtureHtml(p, true)}</div>
       `;
       row.appendChild(token);

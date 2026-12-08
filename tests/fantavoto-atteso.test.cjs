@@ -168,6 +168,7 @@ test('Fantavoto atteso: non entra nella scelta dell\'undici e compare accanto al
   assert.ok(!fn('oraclePredictPlayer').includes('expectedFantavoto'),'l\'indice non lo usa');
   assert.ok(fn('calcolaFantavotiAttesi').includes('stats.giornate >= 3'));
   assert.ok(fn('renderLists').includes('fv ${p._oracleInfo.fv.atteso.toFixed(1)}'));assert.ok(fn('renderOraclePicks').includes('Fantavoto atteso'));
+  assert.ok(fn('renderField').includes('class="token-fv"')&&fn('renderField').includes("currentMode === 'oracle' && p._oracleInfo && p._oracleInfo.fv"),'sotto il nome sul campo, solo in modalita Oracle');
   assert.ok(html.includes('<div id="totaleAtteso"'));assert.ok(fn('renderField').includes('renderTotaleAtteso()'));assert.ok(fn('renderOracleModulo').includes('totaleConsigliatoHtml(best)'));
 });
 
