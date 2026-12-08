@@ -6216,6 +6216,8 @@ function traduciExportRose(rows) {
 // traduciExportRose sa gia leggere. I codici si risolvono col listone
 // ufficiale (codFanta); un codice sconosciuto passa col nome letto dalla
 // pagina, se c'e, e finisce tra i "fuori lista" come nei file.
+// Leghe Fantacalcio segna con un asterisco chi non e piu in Serie A ("Piana *").
+function nomePulitoLeghe(nome) { return String(nome || '').replace(/\s*\*+\s*$/, '').trim(); }
 function righeRoseDaVoci(voci) {
   const perCodice = new Map();
   const aggiungi = p => { if (p && p.name && p.codFanta) perCodice.set(String(p.codFanta), p.name); };
@@ -6229,7 +6231,7 @@ function righeRoseDaVoci(voci) {
   const colonne = new Map();
   (voci || []).forEach(v => {
     if (!v || !v.squadra || !v.id) return;
-    const nome = perCodice.get(String(v.id)) || String(v.nome || '').trim().toUpperCase() || ('#' + v.id);
+    const nome = perCodice.get(String(v.id)) || nomePulitoLeghe(v.nome).toUpperCase() || ('#' + v.id);
     if (!colonne.has(v.squadra)) { colonne.set(v.squadra, []); squadre.push(v.squadra); }
     colonne.get(v.squadra).push([nome, String(v.costo == null ? '' : v.costo)]);
   });
@@ -6273,7 +6275,7 @@ function anteprimaImportLeghe(dati) {
   if (!sq) return { squadra: mia || dati.mia || '', trovata: false, entrano: [], escono: [], giocatori: 0 };
   const perCodice = new Map();
   (Array.isArray(listinoGlobaleInMemoria) ? listinoGlobaleInMemoria : []).forEach(p => { if (p && p.codFanta) perCodice.set(String(p.codFanta), p.name); });
-  const nuovi = sq.g.map(g => perCodice.get(String(g[0])) || String(g[2] || '').toUpperCase() || ('#' + g[0]));
+  const nuovi = sq.g.map(g => perCodice.get(String(g[0])) || nomePulitoLeghe(g[2]).toUpperCase() || ('#' + g[0]));
   const ora = [...players.starters, ...players.bench].filter(p => p && p.name && p.name !== '---' && !p.isEmpty).map(p => p.name);
   const n = x => rosterNormalizeName(x);
   const setOra = new Set(ora.map(n)), setNuovi = new Set(nuovi.map(n));

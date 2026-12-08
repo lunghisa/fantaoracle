@@ -8,7 +8,7 @@ function contesto(extra){
   const c=Object.assign({listinoGlobaleInMemoria:globale.map(p=>({...p})),listone:{source:'uploaded',players:[]},toast:[],showToast(m){c.toast.push(m);},console:{log(){},warn(){}},
     rosterNormalizeName:s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,''),atob:s=>Buffer.from(s,'base64').toString('binary'),btoa:s=>Buffer.from(s,'binary').toString('base64'),escape,unescape},extra||{});
   vm.createContext(c);
-  for(const n of ['righeRoseDaVoci','traduciExportRose','decodificaImportLeghe','legaPerImportLeghe','anteprimaImportLeghe','importaDaLeghe','sembraExportRoseCSV'])vm.runInContext(fn(n),c);
+  for(const n of ['nomePulitoLeghe','righeRoseDaVoci','traduciExportRose','decodificaImportLeghe','legaPerImportLeghe','anteprimaImportLeghe','importaDaLeghe','sembraExportRoseCSV'])vm.runInContext(fn(n),c);
   return c;
 }
 test('Codici di Fantacalcio → righe nel formato dell\'export rose, poi tabella con fantasquadra e costo',()=>{
@@ -100,5 +100,11 @@ test('Pulsante "Aggiorna da Leghe": pagina Rose della lega giusta e eta delle ro
   // listone ufficiale (nessun file di lega) o admin: niente riga
   c.listone={source:'cloud_admin'};assert.equal(c.etaRoseLega(),null);assert.equal(c.rigaRoseLegaHtml(),'');
   c.listone={source:'uploaded',uploadedDate:'2026-11-21T09:13:12.392Z'};c.currentUser={is_admin:true};assert.equal(c.rigaRoseLegaHtml(),'');
+});
+test('Giocatore fuori dalla Serie A: l\'asterisco di Leghe non entra nel nome',()=>{
+  const c=contesto();
+  assert.equal(c.nomePulitoLeghe('Piana *'),'Piana');assert.equal(c.nomePulitoLeghe('Paz N.'),'Paz N.');
+  const righe=c.righeRoseDaVoci([{squadra:'SSC Dinomite',id:'2845',costo:0,nome:'Piana *'},{squadra:'SSC Dinomite',id:'6482',costo:30}]);
+  assert.equal(righe[1][0],'PIANA');
 });
 
