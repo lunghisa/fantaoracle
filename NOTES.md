@@ -470,3 +470,4 @@ Oracle andamento (2026-09-08): fonte admin Fantacalcio unica; indice euristico i
 
 0.9 Beta (8/12/2026): dettagli del rilascio, prove e limiti in reports/verifica-lancio-0.9.md. Etichetta nel piè di pagina di `app.html`. 100 test locali. **Non rifare la prova di carico a raffica contro la produzione**: 600 richieste in due raffiche da una macchina hanno fatto scattare il controllo di sicurezza di Vercel sulla home (403 per i client automatici; i browser veri passano).
 
+Codici regalo (8/12/2026): `api/gift-redeem.js` + casella in Dashboard e nel blocco di fine prova. Impianto, variabili e limiti in `PAGAMENTI.md`, sezione "Codici regalo". Nessuna migrazione SQL: la scadenza viaggia in `profiles.plan_period` come `gift:AAAA-MM-GG`. Spento finché mancano le variabili su Vercel e i link in `REGALO_LINK`.

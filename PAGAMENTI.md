@@ -288,7 +288,78 @@ Da spuntare tutti nella configurazione dell'endpoint:
 `subscription.past_due` → non si tocca niente, Polar riprova da solo
 `order.refunded` → se totale, accesso tolto; se parziale, solo un avviso
 
+## 🎁 Codici regalo (8/12/2026)
+
+Chi regala compra su Polar un prodotto **una tantum** che consegna una
+**License Key**; non gli serve un account su FantaOracle. Il codice lo trova
+nel portale cliente di Polar e lo gira a chi vuole, a mano oppure come link
+`https://fantaoracle.ch/app#regalo=CODICE`. Chi lo riceve lo attiva
+dall'app: Dashboard → Abbonamento → "Hai un codice regalo?", oppure dal
+blocco di fine prova.
+
+Il giro, in `api/gift-redeem.js`:
+
+1. l'identità viene dal token Supabase, come nel pagamento;
+2. chi ha già accesso viene fermato **prima** di consumare un posto;
+3. si chiede a Polar se il codice esiste (`validate`, non consuma);
+4. si consuma un posto (`activate`): 1 posto per il regalo singolo, 10 per
+   il pacchetto lega. È il **limite di attivazioni** del beneficio a
+   decidere quante persone servono un codice;
+5. si scrive una riga in `subscriptions` (`provider = 'gift'`, prezzo 0) e
+   sul profilo `plan = 'year'`, `plan_period = 'gift:2027-06-30'`;
+6. se la scrittura fallisce, il posto viene restituito (`deactivate`).
+
+**La scadenza sta dentro `plan_period`.** Non c'è una colonna nuova e non
+c'è nessuna migrazione da eseguire: `plan_period` è già protetta dal
+trigger. L'app tratta il regalo come scaduto dal giorno dopo. Chi nel
+frattempo si abbona torna a `season` dal webhook e la scadenza sparisce.
+
+### Cosa serve perché funzioni
+
+Su Polar, in produzione **e** in sandbox:
+
+- due prodotti a pagamento unico: regalo singolo e pacchetto lega;
+- su ciascuno un beneficio License Keys con **Limit Activations** a 1 e a
+  10. Senza limite il server rifiuta il codice: un codice senza limite
+  aprirebbe l'app a chiunque lo riceva;
+- consigliato: scadenza della chiave a 1 anno e prefisso `FO`.
+
+Su Vercel:
+
+| Nome | Segreta | Note |
+|---|---|---|
+| `POLAR_ORGANIZATION_ID` | no | organizzazione di produzione |
+| `POLAR_GIFT_BENEFIT_IDS` | no | id dei benefici regalo, separati da virgola (produzione e sandbox insieme) |
+| `POLAR_SANDBOX_ORGANIZATION_ID` | no | facoltativa: i codici di prova valgono **solo per l'admin** |
+| `GIFT_ACCESS_UNTIL` | no | facoltativa, `AAAA-MM-GG`; senza vale 2027-06-30 |
+
+Nel codice: `REGALO_LINK` e `REGALO_PREZZO` in `app.html`. Finché i link
+sono vuoti i bottoni "Regala" non compaiono; la casella per riscattare c'è
+sempre, e senza le variabili qui sopra risponde "non disponibile".
+
+### Collaudo
+
+Con la sandbox configurata, da admin: compra il regalo in sandbox, copia il
+codice dal portale cliente, incollalo nella casella. Deve comparire la riga
+`gift-sandbox` in `subscriptions`. Poi riprova lo stesso codice con un
+secondo account admin o guarda che Polar segni 1 attivazione su 1.
+
+### Limiti noti
+
+- **Rimborso di un regalo**: Polar revoca la chiave, ma chi l'ha già
+  riscattata tiene l'accesso. Va tolto a mano, come per i rimborsi
+  ordinari prima del 16/8. Query:
+  `select user_id, provider_ref from subscriptions where provider = 'gift' and status = 'active';`
+- `profiles.plan` resta `year` anche a regalo scaduto: è l'app a leggerlo
+  come scaduto. Pulizia a fine stagione, se serve:
+  `update profiles set plan='free', plan_tier='free', plan_period=null where plan_period like 'gift:%' and substring(plan_period from 6)::date < current_date;`
+- I regali contano in `subscriptions` con prezzo 0: l'incasso vero è
+  negli ordini Polar di chi ha comprato.
+
 ## Cose ancora aperte
+
+- Regali: prodotti e benefici da creare su Polar, variabili su Vercel,
+  link in `REGALO_LINK`, prezzo del pacchetto lega da decidere
 
 - Verifica dell'account Polar di produzione: senza, non si incassa
 - `.aab` per il Play Store: costruito, non firmato, rinviato di proposito

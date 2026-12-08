@@ -4152,7 +4152,7 @@ body::before { opacity:.2; }
 <div class="profile-modal" id="trialGateModal">
   <div class="profile-card" style="max-width:440px;text-align:center">
     <div style="font-size:42px;margin-bottom:10px">🔮</div>
-    <div class="profile-title" style="margin-bottom:6px">LA PROVA È FINITA</div>
+    <div class="profile-title" id="trialGateTitolo" style="margin-bottom:6px">LA PROVA È FINITA</div>
     <div style="font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:18px">
       Il tuo periodo di prova completa è terminato: <strong style="color:var(--text)">Oracle</strong> — previsioni e campo — è in pausa.<br>
       Dashboard e News restano gratis, sempre.
@@ -4165,6 +4165,7 @@ body::before { opacity:.2; }
       </div>
     </div>
     <div style="font-size:11px;color:var(--muted);margin-bottom:16px">Un prezzo solo, per tutta la stagione. Rinnovo automatico ogni anno, disdici quando vuoi.</div>
+    <div id="trialGateRegalo" style="text-align:left;margin-bottom:16px"></div>
     <button class="profile-btn secondary" style="width:100%" onclick="closeTrialGate(); showPage('dashboard', document.getElementById('tab-dashboard'))">Torna alla Dashboard</button>
   </div>
 </div>
@@ -10084,6 +10085,7 @@ function enterApp(ev) {
     loadRosterFromStorage();
     loadCalendarioFromStorage();
     try { avviaAttesaImportLeghe(); } catch (e) { console.warn('[Leghe] import', e); }
+    try { proponiRegaloInAttesa(); } catch (e) { console.warn('[Regalo]', e); }
     oracleLoadState();
     updateListinoBadge();
     renderField();
@@ -15594,16 +15596,26 @@ const TRIAL_LOCAL_KEY = 'fantaoracle_trial_start'; // globale, non per-lega
 function getTrialState() {
   if (currentUser && currentUser.is_admin) return { plan: 'admin', started: true, expired: false, daysLeft: Infinity };
   const plan = (currentUser && currentUser.plan) || 'free';
-  if (plan === 'month' || plan === 'year') return { plan, started: true, expired: false, daysLeft: Infinity };
+  // Un accesso regalato finisce a fine stagione: la data sta in plan_period
+  // ('gift:AAAA-MM-GG', scritta solo dal server). Passata quella, si torna
+  // allo stato di chi non ha un piano. Chi invece paga non ha scadenza qui:
+  // ci pensa il webhook a togliere il piano.
+  let regaloScaduto = null;
+  if (plan === 'month' || plan === 'year') {
+    const fine = scadenzaRegalo(currentUser && currentUser.plan_period);
+    if (!fine) return { plan, started: true, expired: false, daysLeft: Infinity };
+    if (fine.getTime() > Date.now()) return { plan, started: true, expired: false, daysLeft: Infinity, regaloFino: fine };
+    regaloScaduto = fine;
+  }
   let start = null;
   if (currentUser && currentUser.trial_started_at) start = new Date(currentUser.trial_started_at);
   if (!start || isNaN(start.getTime())) {
     try { const raw = localStorage.getItem(TRIAL_LOCAL_KEY); if (raw) start = new Date(raw); } catch (e) {}
   }
-  if (!start || isNaN(start.getTime())) return { plan: 'free', started: false, expired: false, daysLeft: TRIAL_DAYS };
+  if (!start || isNaN(start.getTime())) return { plan: 'free', started: false, expired: false, daysLeft: TRIAL_DAYS, regaloScaduto };
   const elapsedDays = (Date.now() - start.getTime()) / 86400000;
   return {
-    plan: 'free', started: true, startedAt: start,
+    plan: 'free', started: true, startedAt: start, regaloScaduto,
     expired: elapsedDays >= TRIAL_DAYS,
     daysLeft: Math.max(0, Math.ceil(TRIAL_DAYS - elapsedDays)),
   };
@@ -15631,6 +15643,12 @@ function trialGateBlocks(pageId) {
 function openTrialGate() {
   const m = document.getElementById('trialGateModal');
   if (typeof aggiornaEtichettaPiano === 'function') aggiornaEtichettaPiano();
+  try {
+    const titolo = document.getElementById('trialGateTitolo');
+    if (titolo) titolo.textContent = getTrialState().regaloScaduto ? 'IL REGALO È FINITO' : 'LA PROVA È FINITA';
+    const regalo = document.getElementById('trialGateRegalo');
+    if (regalo) regalo.innerHTML = boxRegaloHtml();
+  } catch (e) {}
   if (m) m.classList.add('show');
 }
 function closeTrialGate() {
@@ -15684,6 +15702,190 @@ function aggiornaEtichettaPiano() {
   if (!b) return;
   b.textContent = pagamentiAperti() ? 'Abbonati — 9.90' : 'Ti avviso';
 }
+
+// ============================================================
+// CODICE REGALO
+// ------------------------------------------------------------
+// Chi regala paga su Polar (link qui sotto) e riceve un codice. Chi lo
+// riceve lo scrive qui: il server chiede a Polar se e vero, consuma un
+// posto e apre Oracle fino a fine stagione. Questa pagina non decide
+// niente: mostra la casella e riporta la risposta.
+//
+// I link di pagamento sono vuoti finche i prodotti regalo non esistono su
+// Polar: finche sono vuoti, i bottoni "Regala" non compaiono. La casella
+// per riscattare invece c'e sempre.
+const REGALO_LINK = { singolo: '', lega: '' };
+const REGALO_PREZZO = { singolo: '4.99 €', lega: '' };
+const REGALO_POSTI_LEGA = 10;
+const REGALO_KEY = 'fantaoracle_regalo_v1';
+
+// 'gift:2027-06-30' → fine di quel giorno; qualunque altra cosa → null.
+function scadenzaRegalo(planPeriod) {
+  const m = /^gift:(\d{4}-\d{2}-\d{2})$/.exec(String(planPeriod || ''));
+  if (!m) return null;
+  const d = new Date(m[1] + 'T23:59:59Z');
+  return isNaN(d.getTime()) ? null : d;
+}
+function dataRegaloLeggibile(d) {
+  try { return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); } catch (e) { return ''; }
+}
+// Toglie spazi e a capo di un copia-incolla; '' se non ha la forma di un codice.
+function codiceRegaloPulito(testo) {
+  const c = String(testo || '').replace(/\s+/g, '');
+  return /^[A-Za-z0-9_-]{8,100}$/.test(c) ? c : '';
+}
+// Chi regala puo girare un link gia pronto: fantaoracle.ch/app#regalo=CODICE.
+// → codice, '' se il frammento c'e ma non si legge, null se non c'e.
+function codiceRegaloDaFrammento(frammento) {
+  const m = /[#&]regalo=([^&]*)/.exec(String(frammento || ''));
+  if (!m) return null;
+  let grezzo = m[1];
+  try { grezzo = decodeURIComponent(grezzo); } catch (e) {}
+  return codiceRegaloPulito(grezzo);
+}
+function raccogliRegaloDaUrl() {
+  const codice = codiceRegaloDaFrammento(location.hash);
+  if (codice === null) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  if (!codice) { showToast('❌ Il codice regalo nel link non si legge: scrivilo a mano in Dashboard → Abbonamento.'); return; }
+  try { sessionStorage.setItem(REGALO_KEY, codice); } catch (e) {}
+}
+function regaloInAttesa() {
+  try { return codiceRegaloPulito(sessionStorage.getItem(REGALO_KEY)); } catch (e) { return ''; }
+}
+function messaggioRegalo(esito) {
+  const e = esito || {};
+  if (e.ok) return '🎁 Regalo attivato: Oracle è tuo fino al ' + dataRegaloLeggibile(scadenzaRegalo(e.plan_period) || new Date()) + '.';
+  switch (e.error) {
+    case 'codice_non_valido': return '❌ Codice non riconosciuto: controlla di averlo copiato per intero.';
+    case 'codice_esaurito':   return '❌ Questo codice è già stato usato da tutti quelli che poteva servire.';
+    case 'gia_abbonato':      return 'Hai già l\'abbonamento: il codice resta buono, passalo a un amico.';
+    case 'gia_attivo':        return 'Hai già un regalo attivo' + (e.until ? ' fino al ' + dataRegaloLeggibile(scadenzaRegalo('gift:' + e.until) || new Date()) : '') + ': il codice resta buono per un amico.';
+    case 'non_autenticato':   return 'Accedi per attivare il regalo.';
+    default:                  return '❌ Regalo non disponibile in questo momento. Riprova tra poco: il codice resta valido.';
+  }
+}
+// → { ok, plan_period } oppure { error }. Non tocca lo schermo.
+async function riscattaCodiceRegalo(codice) {
+  const pulito = codiceRegaloPulito(codice);
+  if (!pulito) return { error: 'codice_non_valido' };
+  if (!currentUser || !currentSession) return { error: 'non_autenticato' };
+  try {
+    const r = await fetch('/api/gift-redeem', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + currentSession.access_token },
+      body: JSON.stringify({ code: pulito }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.ok && data.ok) {
+      // Il profilo sul server e gia aggiornato: qui lo si rispecchia subito,
+      // senza aspettare il prossimo caricamento.
+      currentUser.plan = 'year';
+      currentUser.plan_tier = 'base';
+      currentUser.plan_period = data.plan_period;
+      try { sessionStorage.removeItem(REGALO_KEY); } catch (e) {}
+      return { ok: true, plan_period: data.plan_period };
+    }
+    return { error: data.error || 'errore', until: data.until };
+  } catch (e) {
+    console.error('[FantaOracle] regalo non riscattato:', e.message);
+    return { error: 'errore' };
+  }
+}
+function dopoRegaloAttivato() {
+  if (typeof closeTrialGate === 'function') closeTrialGate();
+  const s = document.getElementById('regaloSheet'); if (s) s.remove();
+  if (typeof renderDashboardManage === 'function') renderDashboardManage();
+}
+// Bottone "Attiva" della casella: il codice e nell'input accanto.
+async function riscattaRegalo(btnEl) {
+  const box = btnEl && btnEl.closest ? btnEl.closest('.regalo-box') : null;
+  const input = box ? box.querySelector('.regalo-input') : null;
+  const codice = codiceRegaloPulito(input ? input.value : '');
+  if (!codice) { showToast(messaggioRegalo({ error: 'codice_non_valido' })); return; }
+  if (!currentUser || !currentSession) {
+    // Il codice si mette da parte: dopo l'accesso lo si ritrova gia scritto.
+    try { sessionStorage.setItem(REGALO_KEY, codice); } catch (e) {}
+    showToast('Accedi o crea un account: il codice ti aspetta qui.');
+    if (typeof openAuthModal === 'function') openAuthModal();
+    return;
+  }
+  const etichetta = btnEl.textContent;
+  btnEl.disabled = true; btnEl.textContent = 'Controllo…';
+  const esito = await riscattaCodiceRegalo(codice);
+  showToast(messaggioRegalo(esito));
+  if (esito.ok) { dopoRegaloAttivato(); return; }
+  btnEl.disabled = false; btnEl.textContent = etichetta;
+}
+function boxRegaloHtml() {
+  const inAttesa = regaloInAttesa();
+  return '<div class="regalo-box" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)">'
+    + '<div style="font-size:12px;color:var(--muted);margin-bottom:6px">🎁 Hai un codice regalo?</div>'
+    + '<div style="display:flex;gap:8px">'
+    + '<input class="regalo-input profile-input" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"'
+    + ' placeholder="Incolla qui il codice" value="' + inAttesa + '" style="flex:1;min-width:0;margin:0"'
+    + ' onkeydown="if(event.key===\'Enter\'){event.preventDefault();riscattaRegalo(this.parentNode.querySelector(\'button\'));}">'
+    + '<button class="mng-plan-btn" style="flex:none;width:auto" onclick="riscattaRegalo(this)">Attiva</button>'
+    + '</div></div>';
+}
+// I bottoni per REGALARE. Vuoto finche i link Polar non sono impostati.
+function linkRegalaHtml() {
+  const voci = [];
+  if (REGALO_LINK.singolo) voci.push({ url: REGALO_LINK.singolo, testo: 'Per un amico' + (REGALO_PREZZO.singolo ? ' · ' + REGALO_PREZZO.singolo : '') });
+  if (REGALO_LINK.lega) voci.push({ url: REGALO_LINK.lega, testo: 'Per tutta la lega, ' + REGALO_POSTI_LEGA + ' posti' + (REGALO_PREZZO.lega ? ' · ' + REGALO_PREZZO.lega : '') });
+  if (!voci.length) return '';
+  return '<div class="regalo-vendi" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)">'
+    + '<div style="font-size:12px;color:var(--muted);margin-bottom:8px">🎄 Regala FantaOracle fino a fine stagione</div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:8px">'
+    + voci.map(v => '<a class="mng-plan-btn" style="flex:1 1 150px;width:auto;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="' + v.url + '">' + v.testo + '</a>').join('')
+    + '</div>'
+    + '<div class="mng-plans-note">Paghi una volta, ricevi un codice e lo giri a chi vuoi. Chi lo riceve lo attiva qui in un minuto.</div>'
+    + '</div>';
+}
+// Arrivo da un link #regalo=: appena c'e un utente si chiede conferma.
+// Senza utente il codice resta da parte e la casella lo mostra gia scritto.
+function proponiRegaloInAttesa() {
+  raccogliRegaloDaUrl();
+  if (!regaloInAttesa()) return;
+  let giri = 0;
+  const t = setInterval(() => {
+    giri++;
+    if (!regaloInAttesa()) { clearInterval(t); return; }
+    if (currentUser && currentSession) { clearInterval(t); mostraRegaloInAttesa(); }
+    else if (giri === 4) showToast('🎁 Hai un codice regalo: accedi o crea un account per attivarlo.');
+    else if (giri > 600) clearInterval(t);
+  }, 1500);
+}
+function mostraRegaloInAttesa() {
+  const codice = regaloInAttesa();
+  if (!codice || document.getElementById('regaloSheet')) return;
+  const sheet = document.createElement('div');
+  sheet.id = 'regaloSheet';
+  sheet.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:5600;background:#160f2c;border-top:1px solid rgba(168,110,245,0.4);border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,0.5);max-width:560px;margin:0 auto';
+  sheet.innerHTML = '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;letter-spacing:2px;color:var(--oracle)">🎁 HAI RICEVUTO FANTAORACLE</div>'
+    + '<div style="font-size:13px;color:var(--text);line-height:1.5;margin-top:6px">Qualcuno ti ha regalato Oracle fino a fine stagione. Lo attivo su questo account?</div>'
+    + '<div style="display:flex;gap:10px;margin-top:14px">'
+    + '<button id="regaloSheetNo" class="fo-btn fo-btn--neutro" style="flex:1">Non ora</button>'
+    + '<button id="regaloSheetSi" class="fo-btn fo-btn--oro" style="flex:2;font-family:\'Bebas Neue\',sans-serif;letter-spacing:2px">ATTIVA IL REGALO</button>'
+    + '</div>';
+  document.body.appendChild(sheet);
+  // "Non ora" non butta il codice: resta scritto nella casella in Dashboard.
+  document.getElementById('regaloSheetNo').onclick = () => sheet.remove();
+  document.getElementById('regaloSheetSi').onclick = async () => {
+    const b = document.getElementById('regaloSheetSi');
+    b.disabled = true; b.textContent = 'CONTROLLO…';
+    const esito = await riscattaCodiceRegalo(codice);
+    showToast(messaggioRegalo(esito));
+    if (esito.ok) { dopoRegaloAttivato(); return; }
+    // Un codice che non vale non va riproposto a ogni ingresso.
+    if (esito.error !== 'errore' && esito.error !== 'non_autenticato') { try { sessionStorage.removeItem(REGALO_KEY); } catch (e) {} }
+    sheet.remove();
+    if (typeof renderPlanBanner === 'function') renderPlanBanner();
+  };
+}
+// Il codice va messo da parte SUBITO, come per i dati di Leghe: prima che
+// l'utente passi dalla schermata iniziale l'indirizzo puo cambiare.
+try { raccogliRegaloDaUrl(); } catch (e) {}
 
 async function registerPlanInterest(plan) {
   try { localStorage.setItem('fantaoracle_plan_interest', JSON.stringify({ plan, at: new Date().toISOString() })); } catch (e) {}
@@ -16429,7 +16631,9 @@ function renderTrialCard() {
     return;
   }
   if (st.plan === 'month' || st.plan === 'year') {
-    box.innerHTML = '<div class="mng-trial-big" style="color:var(--green)">PRO</div><div class="mng-trial-sub">Abbonamento ' + (st.plan === 'month' ? 'mensile' : 'stagionale') + ' attivo. Grazie!</div>';
+    box.innerHTML = st.regaloFino
+      ? '<div class="mng-trial-big" style="color:var(--green)">🎁</div><div class="mng-trial-sub"><strong>Regalo attivo</strong> fino al ' + dataRegaloLeggibile(st.regaloFino) + ': Oracle e tutto il resto sono tuoi.</div>'
+      : '<div class="mng-trial-big" style="color:var(--green)">PRO</div><div class="mng-trial-sub">Abbonamento ' + (st.plan === 'month' ? 'mensile' : 'stagionale') + ' attivo. Grazie!</div>';
     return;
   }
   if (!st.started) {
@@ -16439,7 +16643,7 @@ function renderTrialCard() {
   }
   if (st.expired) {
     box.innerHTML = '<div class="mng-trial-big" style="color:var(--red)">0</div>'
-      + '<div class="mng-trial-sub"><strong style="color:var(--red)">Prova terminata.</strong> Oracle è in pausa — previsioni e campo. Dashboard e News restano tuoi: scegli un piano qui accanto per riattivare tutto.</div>';
+      + '<div class="mng-trial-sub"><strong style="color:var(--red)">' + (st.regaloScaduto ? 'Regalo terminato il ' + dataRegaloLeggibile(st.regaloScaduto) + '.' : 'Prova terminata.') + '</strong> Oracle è in pausa — previsioni e campo. Dashboard e News restano tuoi: scegli un piano qui accanto per riattivare tutto.</div>';
     return;
   }
   box.innerHTML = '<div class="mng-trial-big" style="color:var(--oracle)">' + st.daysLeft + '</div>'
@@ -16457,7 +16661,11 @@ function renderPlanBanner() {
     const provaAdmin = (st.plan === 'admin' && pagamentiAperti() && !PAGAMENTI_ATTIVI)
       ? '<div style="margin-top:12px"><button class="mng-plan-btn" onclick="avviaPagamento(this)">🧪 Prova il pagamento (sandbox)</button></div>'
       : '';
-    box.innerHTML = '<div class="mng-empty">Nessun piano da scegliere: sei già al completo. 👑</div>' + provaAdmin;
+    // Chi ha gia accesso (abbonato o con un regalo in corso) non ha niente
+    // da comprare per se, ma puo regalare. La casella del codice la vede
+    // solo l'admin: gli serve per il collaudo con i codici di prova.
+    box.innerHTML = '<div class="mng-empty">Nessun piano da scegliere: sei già al completo. 👑</div>' + provaAdmin
+      + (st.plan === 'admin' ? boxRegaloHtml() : '') + linkRegalaHtml();
     return;
   }
   const interest = getLocalPlanInterest();
@@ -16476,7 +16684,8 @@ function renderPlanBanner() {
     </div>
     <div class="mng-plans-note">${pagamentiAperti()
         ? 'Un prezzo solo, per tutta la stagione. Rinnovo automatico ogni anno, disdici quando vuoi.'
-        : 'Un prezzo solo, per tutta la stagione. Premi "Ti avviso" e ti scrivo appena si parte' + (currentUser ? '' : ' (accedi per lasciarmi la tua email)') + '.'}</div>`;
+        : 'Un prezzo solo, per tutta la stagione. Premi "Ti avviso" e ti scrivo appena si parte' + (currentUser ? '' : ' (accedi per lasciarmi la tua email)') + '.'}</div>`
+    + boxRegaloHtml() + linkRegalaHtml();
 }
 
 
