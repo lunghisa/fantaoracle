@@ -7575,8 +7575,12 @@ function oracleBestFormation() {
     const t = p._oracleInfo && p._oracleInfo.titStatus;
     return t === 'out' ? 0.7 : t === 'doubt' ? 0.35 : 0.12;
   };
+  // Indice PIENO, non quello arrotondato a un decimale che si mostra sulle
+  // maglie: con l'arrotondato due giocatori a 6.16 e 6.24 risultavano pari
+  // (6.2) e sceglieva l'ordine in lista (Busio su Politano, G14).
+  const indice = p => (p._oracleInfo && isFinite(p._oracleInfo.expected)) ? p._oracleInfo.expected : (p.oracle || p.score || 0);
   return FantaLeagueRules.best(all, formations, activeLeagueRules(),
-    p => (p.oracle || p.score || 0) * (unavailable(p) ? 0.5 : 1),
+    p => indice(p) * (unavailable(p) ? 0.5 : 1),
     p => unavailable(p) ? null : leagueExpectedVote(p),
     riskOf);
 }
@@ -11227,6 +11231,16 @@ async function fetchCloudLeagues() {
   }
 }
 
+// Modulo ricavato dai ruoli di undici titolari (null se l'undici non e
+// completo o non corrisponde a un modulo noto).
+function moduloDeiTitolari(titolari) {
+  const veri = (titolari || []).filter(p => p && p.name && p.name !== '---' && !p.isEmpty);
+  if (veri.length !== 11) return null;
+  const n = r => veri.filter(p => p.role === r).length;
+  const m = n('D') + '-' + n('C') + '-' + n('A');
+  return (n('P') === 1 && formations[m]) ? m : null;
+}
+
 // Carica leghe locali in formato simile a quello cloud
 function readLocalLeaguesSnapshot() {
   const snapshot = [];
@@ -11253,6 +11267,13 @@ function readLocalLeaguesSnapshot() {
         const startersList = (parsed.starters || []).map((p, i) => ({...p, _starter: true, _pos: i}));
         const benchList = (parsed.bench || []).map((p, i) => ({...p, _starter: false, _pos: i}));
         roster = [...startersList, ...benchList];
+        // Al cloud salgono i titolari SALVATI, quindi deve salire il LORO
+        // modulo. Il campo che l'Oracle mette in formazione non viene
+        // salvato (di proposito: guardare il consiglio non riscrive la rosa),
+        // ma currentModulo si: cosi nel cloud finiva un 4-5-1 con titolari
+        // da 4-4-2, e l'altro dispositivo ribilanciava (visto l'8/12/2026).
+        const dalSalvato = moduloDeiTitolari(parsed.starters);
+        if (dalSalvato) modulo = dalSalvato;
       }
     } catch(e) {}
     // Stato Oracle (storico voti reali + calibrazione) per questa lega
