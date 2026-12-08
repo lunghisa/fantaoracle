@@ -267,6 +267,31 @@ L'Oracle è passato da mockup a motore reale, in più passi:
     **Da ricordare:** l'indice ha lo stesso errore medio della media di ruolo
     (0.64): serve a ordinare, non a indovinare il voto.
 
+23. **Rose lette direttamente da Leghe Fantacalcio (8/12/2026, richiesta di
+    Sacha).** In Fagioli il mercato è sempre aperto: col solo file l'Oracle
+    lavorava su rose vecchie (G14: tre giocatori che l'app non conosceva).
+    Vincoli verificati: dal server non si legge (risposta 403 alle richieste
+    automatiche, pagina Rose dietro login) e la password dell'utente non si
+    salva. Quindi si legge nel browser dell'utente, già loggato.
+    - `lettoreLeghe` (in `app.html`, mai chiamato dall'app) diventa un
+      segnalibro (`segnalibroLettoreLeghe`, pulsante nella guida all'import).
+      Sulla pagina Rose scorre le squadre e legge ciò che la pagina mostra:
+      codice del giocatore (`ui-player-card[data-id]` = `codFanta`), costo,
+      nome, crediti della squadra. La mia squadra è la scheda `hero`. Non
+      chiama i servizi di Fantacalcio. Poi apre `/app#leghe=<base64>`.
+    - L'app mette da parte i dati al caricamento (`sessionStorage`), toglie il
+      frammento dall'indirizzo, aspetta utente + leghe + listone ufficiale,
+      mostra una conferma con chi entra e chi esce, e applica con
+      `importaDaLeghe`: stessa strada del file (`righeRoseDaVoci` →
+      `traduciExportRose` → `elaboraRigheListino`), più `creditiSquadre` e
+      `lettoDaLeghe` nel listone di lega.
+    - La lega si riconosce dall'identificativo dell'indirizzo
+      (`fagioli-per-tutti`), che coincide con l'id della lega nell'app.
+    - **Se Leghe Fantacalcio cambia la pagina il lettore si rompe**: i punti
+      fragili sono i selettori `ui-team-card`, `ui-player-card`, la quarta
+      colonna (costo) e la riga "Crediti". Il file resta la rete di sicurezza.
+    - Da telefono il segnalibro è scomodo: lì resta il file.
+
 10. **Rigoristi designati.** Pannello in Admin → Listone ("🎯 RIGORISTI
     DESIGNATI"): righe `Squadra: Nome`. Il salvataggio aggiorna il listone
     attivo su Supabase (flag `rigorista` dentro il campo `players` già
@@ -374,16 +399,16 @@ Esistono **due formati diversi** e l'app li gestisce diversamente:
 |---|---|---|
 | Fantacalcio.it | tutti i giocatori + colonna FantaSquadra | supportato da sempre |
 | Leghe Fantacalcio `.xlsx` | squadre affiancate a coppie (nome, costo) | supportato dal 16.08.2026 |
-| Leghe Fantacalcio `.csv` | solo ID numerici, niente nomi | **non** supportato di proposito |
+| Leghe Fantacalcio `.csv` | solo ID numerici, niente nomi | supportato dall'8.12.2026 (i codici si traducono col listone ufficiale) |
+| Leghe Fantacalcio, lettura diretta | segnalibro sulla pagina Rose | dall'8.12.2026, vedi voce 23 |
 
 Il secondo non ha intestazioni, ruoli ne squadre di Serie A: l'app li ricava dal
 listone incrociando per nome. **Quindi il listone va caricato prima**, altrimenti
 l'import si ferma con un messaggio dedicato.
 
-Il CSV usa gli ID di Fantacalcio.it (`7529` invece di `Koulierakis`) e il listone
-non li conserva. Per supportarlo servirebbe salvare la colonna `Id` in fase di
-caricamento del listone. Non fatto perche l'Excel dello stesso export contiene
-gia i nomi.
+Il CSV usa gli ID di Fantacalcio.it (`7529` invece di `Koulierakis`). Il listone
+ufficiale li conserva nel campo `codFanta`, e `righeRoseDaVoci` li traduce in nomi
+prima di passare la mano a `traduciExportRose`.
 
 Se a inizio stagione l'import smette di funzionare, la prima cosa da guardare e
 se l'export ha cambiato struttura: le funzioni sono `sembraExportRose` e

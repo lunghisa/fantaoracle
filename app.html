@@ -5974,12 +5974,19 @@ function openImportHelpModal() {
       <div style="margin-top:18px;padding:12px;background:rgba(168,110,245,0.05);border-left:3px solid var(--oracle);border-radius:8px;font-size:13px;color:var(--muted);line-height:1.5">
         💡 Il file contiene tutte le squadre della lega: dopo l'upload, FantaOracle ti chiederà quale fantasquadra sei tu.
       </div>
+      <div style="margin-top:14px;padding:14px;background:rgba(245,197,66,0.06);border:1px solid rgba(245,197,66,0.25);border-radius:10px;font-size:13px;color:var(--text);line-height:1.6">
+        <strong style="color:var(--gold)">⚡ Senza file, da computer.</strong> Se il mercato della tua lega cambia spesso:
+        trascina questo pulsante nella barra dei preferiti, apri la pagina <strong>Rose</strong> della tua lega su Leghe Fantacalcio e premilo.
+        Legge le rose che hai davanti e le porta qui.
+        <div style="margin-top:10px"><a id="lettoreLegheLink" href="#" onclick="event.preventDefault();showToast('Trascinami nella barra dei preferiti, poi usami sulla pagina Rose di Leghe Fantacalcio')" style="display:inline-block;padding:8px 14px;border-radius:8px;background:var(--gold);color:#1a1300;font-weight:700;text-decoration:none;cursor:grab">⚡ Aggiorna FantaOracle</a></div>
+      </div>
       <button class="fo-btn fo-btn--oro" onclick="document.getElementById('importHelpModal').remove();document.getElementById('listinoUploadInput').click()" style="width:100%;margin-top:18px;font-family:'Bebas Neue',sans-serif;letter-spacing:2px">
         HO CAPITO · CARICA FILE
       </button>
     </div>
   `;
   document.body.appendChild(modal);
+  try { document.getElementById('lettoreLegheLink').setAttribute('href', segnalibroLettoreLeghe()); } catch (e) {}
   modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
 }
 
@@ -6185,6 +6192,233 @@ function traduciExportRose(rows) {
   return out;
 }
 
+// ============================================================
+// LETTURA DIRETTA DA LEGHE FANTACALCIO (8/12/2026)
+// ------------------------------------------------------------
+// Il mercato di alcune leghe e sempre aperto e la rosa cambia ogni giorno:
+// con il solo caricamento del file l'Oracle lavorava su rose vecchie (G14,
+// lega Fagioli: tre giocatori nuovi che l'app non conosceva).
+// Leghe Fantacalcio non si puo leggere dal server (respinge le richieste
+// automatiche e la pagina e dietro login) e la password dell'utente non si
+// tocca. Quindi si legge DENTRO il browser dell'utente, gia loggato:
+// `lettoreLeghe` gira sulla pagina Rose (da segnalibro), raccoglie codici e
+// costi delle squadre e apre FantaOracle con i dati nel frammento dell'URL
+// (#leghe=...), che non arriva a nessun server. Qui l'app li traduce nella
+// stessa tabella del file .xlsx e segue lo stesso percorso di caricamento.
+// ============================================================
+
+// voci = [{ squadra, id (codice Fantacalcio), costo, nome? }] → righe nel
+// formato dell'export ROSE in Excel (squadre affiancate: nome, costo), che
+// traduciExportRose sa gia leggere. I codici si risolvono col listone
+// ufficiale (codFanta); un codice sconosciuto passa col nome letto dalla
+// pagina, se c'e, e finisce tra i "fuori lista" come nei file.
+function righeRoseDaVoci(voci) {
+  const perCodice = new Map();
+  const aggiungi = p => { if (p && p.name && p.codFanta) perCodice.set(String(p.codFanta), p.name); };
+  if (Array.isArray(listinoGlobaleInMemoria)) listinoGlobaleInMemoria.forEach(aggiungi);
+  if (listone && Array.isArray(listone.players)) listone.players.forEach(aggiungi);
+  if (perCodice.size === 0) {
+    showToast('❌ Il listone ufficiale non e ancora arrivato: riprova tra qualche secondo.');
+    return null;
+  }
+  const squadre = [];
+  const colonne = new Map();
+  (voci || []).forEach(v => {
+    if (!v || !v.squadra || !v.id) return;
+    const nome = perCodice.get(String(v.id)) || String(v.nome || '').trim().toUpperCase() || ('#' + v.id);
+    if (!colonne.has(v.squadra)) { colonne.set(v.squadra, []); squadre.push(v.squadra); }
+    colonne.get(v.squadra).push([nome, String(v.costo == null ? '' : v.costo)]);
+  });
+  if (squadre.length === 0) { showToast('❌ Nessuna squadra nei dati ricevuti.'); return null; }
+  const intestazione = [];
+  squadre.forEach(sq => intestazione.push(sq, 'Costo', ''));
+  const righe = [intestazione];
+  const piuLunga = Math.max(...squadre.map(sq => colonne.get(sq).length));
+  for (let r = 0; r < piuLunga; r++) {
+    const riga = [];
+    squadre.forEach(sq => { const g = colonne.get(sq)[r]; riga.push(g ? g[0] : '', g ? g[1] : '', ''); });
+    righe.push(riga);
+  }
+  return righe;
+}
+
+// Dati dal frammento #leghe=... (base64 di JSON UTF-8). null = non c'e niente,
+// undefined = c'era ma non si legge.
+function decodificaImportLeghe(frammento) {
+  const m = /^#?leghe=(.+)$/.exec(String(frammento || ''));
+  if (!m) return null;
+  try {
+    const dati = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
+    if (!dati || dati.v !== 1 || typeof dati.lega !== 'string' || !Array.isArray(dati.squadre)) return undefined;
+    if (!dati.squadre.every(sq => sq && typeof sq.n === 'string' && Array.isArray(sq.g))) return undefined;
+    return dati;
+  } catch (e) { return undefined; }
+}
+
+// La lega di FantaOracle che corrisponde a quella letta: stesso identificativo
+// dell'indirizzo di Leghe Fantacalcio (fagioli-per-tutti), o stesso nome.
+function legaPerImportLeghe(dati) {
+  const alias = String(dati.lega || '').toLowerCase();
+  return leagues.find(l => l.id === alias) || leagues.find(l => slugifyLeague(l.name) === alias) || null;
+}
+
+// Chi entra e chi esce dalla MIA rosa, per mostrarlo prima di applicare.
+function anteprimaImportLeghe(dati) {
+  const mia = getMyTeamName();
+  const sq = dati.squadre.find(x => x.n === mia) || (dati.mia ? dati.squadre.find(x => x.n === dati.mia) : null);
+  if (!sq) return { squadra: mia || dati.mia || '', trovata: false, entrano: [], escono: [], giocatori: 0 };
+  const perCodice = new Map();
+  (Array.isArray(listinoGlobaleInMemoria) ? listinoGlobaleInMemoria : []).forEach(p => { if (p && p.codFanta) perCodice.set(String(p.codFanta), p.name); });
+  const nuovi = sq.g.map(g => perCodice.get(String(g[0])) || String(g[2] || '').toUpperCase() || ('#' + g[0]));
+  const ora = [...players.starters, ...players.bench].filter(p => p && p.name && p.name !== '---' && !p.isEmpty).map(p => p.name);
+  const n = x => rosterNormalizeName(x);
+  const setOra = new Set(ora.map(n)), setNuovi = new Set(nuovi.map(n));
+  return { squadra: sq.n, trovata: true, giocatori: nuovi.length, crediti: sq.c,
+    entrano: nuovi.filter(x => !setOra.has(n(x))), escono: ora.filter(x => !setNuovi.has(n(x))) };
+}
+
+// Applica i dati letti: stessa strada del file .xlsx delle rose.
+function importaDaLeghe(dati) {
+  const lega = legaPerImportLeghe(dati);
+  if (!lega) {
+    showToast('❌ In FantaOracle non c\'e la lega "' + dati.lega + '": caricala una volta dal file, poi l\'aggiornamento e diretto.');
+    return false;
+  }
+  if (activeLeagueId !== lega.id) switchToLeague(lega.id);
+  const voci = [];
+  dati.squadre.forEach(sq => sq.g.forEach(g => voci.push({ squadra: sq.n, id: String(g[0]), costo: g[1], nome: g[2] || '' })));
+  if (voci.length < 11) { showToast('❌ Dati da Leghe incompleti: ' + voci.length + ' giocatori.'); return false; }
+  const affiancate = righeRoseDaVoci(voci);
+  if (!affiancate) return false;
+  const tradotte = traduciExportRose(affiancate);
+  if (!tradotte) return false;
+  elaboraRigheListino(tradotte, dati.lega + '-rosters-leghe.xlsx');
+  // Quello che il file non porta: crediti residui di ogni squadra e ora di lettura.
+  if (listone && listone.source === 'uploaded') {
+    listone.creditiSquadre = Object.fromEntries(dati.squadre.filter(sq => sq.c != null && sq.c !== '').map(sq => [sq.n, Number(sq.c)]));
+    listone.lettoDaLeghe = new Date(dati.letto || Date.now()).toISOString();
+    saveListinoToStorage();
+    if (typeof scheduleCloudSync === 'function') scheduleCloudSync();
+  }
+  return true;
+}
+
+// I dati arrivano col caricamento della pagina, ma per applicarli servono
+// l'utente, le sue leghe e il listone ufficiale, che arrivano dopo. Quindi:
+// si mettono da parte (sessionStorage: sopravvive al giro del login), si
+// toglie il frammento dall'indirizzo, e si aspetta che tutto sia pronto.
+const IMPORT_LEGHE_KEY = 'fantaoracle_import_leghe_v1';
+function raccogliImportLegheDaUrl() {
+  const dati = decodificaImportLeghe(location.hash);
+  if (dati === null) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  if (dati === undefined) { showToast('❌ I dati arrivati da Leghe Fantacalcio non si leggono: riprova dal segnalibro.'); return; }
+  try { sessionStorage.setItem(IMPORT_LEGHE_KEY, JSON.stringify(dati)); } catch (e) {}
+}
+function importLegheInAttesa() {
+  try { const raw = sessionStorage.getItem(IMPORT_LEGHE_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+}
+function importLeghePronto() {
+  return !!(currentUser && !currentUser.is_admin && leagues.length > 0 && Array.isArray(listinoGlobaleInMemoria)
+    && typeof cloudSyncState !== 'undefined' && cloudSyncState.primoConfrontoFatto);
+}
+function avviaAttesaImportLeghe() {
+  raccogliImportLegheDaUrl();
+  if (!importLegheInAttesa()) return;
+  let giri = 0;
+  const t = setInterval(() => {
+    giri++;
+    if (importLeghePronto()) { clearInterval(t); mostraConfermaImportLeghe(); }
+    else if (giri === 20) showToast('⏳ Dati di Leghe Fantacalcio ricevuti: accedi col tuo account per applicarli.');
+    else if (giri > 300) clearInterval(t);
+  }, 1000);
+}
+// Conferma esplicita: un indirizzo con #leghe= potrebbe arrivare anche da
+// un link altrui, e sostituire la rosa senza chiedere sarebbe un regalo.
+function mostraConfermaImportLeghe() {
+  const dati = importLegheInAttesa();
+  if (!dati) return;
+  const scarta = () => { try { sessionStorage.removeItem(IMPORT_LEGHE_KEY); } catch (e) {} const m = document.getElementById('importLegheModal'); if (m) m.remove(); };
+  const lega = legaPerImportLeghe(dati);
+  if (!lega) { scarta(); showToast('❌ In FantaOracle non c\'e la lega "' + dati.lega + '": caricala una volta dal file.'); return; }
+  if (activeLeagueId !== lega.id) switchToLeague(lega.id);
+  const a = anteprimaImportLeghe(dati);
+  const totale = dati.squadre.reduce((s, sq) => s + sq.g.length, 0);
+  const elenco = (titolo, nomi, colore) => nomi.length ? '<div style="margin-top:8px"><strong style="color:' + colore + '">' + titolo + ':</strong> ' + nomi.map(escapeHtml).join(', ') + '</div>' : '';
+  const modal = document.createElement('div');
+  modal.id = 'importLegheModal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);backdrop-filter:blur(10px);z-index:5600;display:flex;align-items:center;justify-content:center;padding:20px';
+  modal.innerHTML = '<div style="background:#160f2c;border:1px solid rgba(168,110,245,0.3);border-radius:18px;padding:26px;max-width:520px;width:100%;max-height:85vh;overflow-y:auto">'
+    + '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:22px;letter-spacing:2px;color:var(--oracle)">ROSE LETTE DA LEGHE FANTACALCIO</div>'
+    + '<div style="font-size:13px;color:var(--text);line-height:1.6;margin-top:10px">Lega <strong>' + escapeHtml(lega.name) + '</strong>: ' + dati.squadre.length + ' squadre, ' + totale + ' giocatori.'
+    + (a.trovata ? '<div style="margin-top:8px">La tua rosa, <strong>' + escapeHtml(a.squadra) + '</strong>: ' + a.giocatori + ' giocatori' + (a.crediti != null && a.crediti !== '' ? ', ' + escapeHtml(String(a.crediti)) + ' crediti' : '') + '.</div>'
+        + elenco('Entrano', a.entrano, 'var(--green)') + elenco('Escono', a.escono, 'var(--red)')
+        + (!a.entrano.length && !a.escono.length ? '<div style="margin-top:8px;color:var(--muted)">Nessun cambio nella tua rosa.</div>' : '')
+      : '<div style="margin-top:8px;color:var(--orange)">Tra le squadre lette non trovo la tua: dopo l\'aggiornamento ti verra chiesto quale sei.</div>')
+    + '</div>'
+    + '<div style="display:flex;gap:10px;margin-top:18px">'
+    + '<button id="importLegheNo" class="fo-btn fo-btn--neutro" style="flex:1">Annulla</button>'
+    + '<button id="importLegheSi" class="fo-btn fo-btn--oro" style="flex:2;font-family:\'Bebas Neue\',sans-serif;letter-spacing:2px">AGGIORNA LE ROSE</button>'
+    + '</div></div>';
+  document.body.appendChild(modal);
+  document.getElementById('importLegheNo').onclick = scarta;
+  document.getElementById('importLegheSi').onclick = () => {
+    scarta();
+    if (importaDaLeghe(dati)) setTimeout(() => showToast('✅ Rose aggiornate da Leghe Fantacalcio' + (a.entrano.length || a.escono.length ? ': ' + a.entrano.length + ' entrati, ' + a.escono.length + ' usciti' : '')), 2400);
+  };
+}
+
+// IL LETTORE. Non viene mai chiamato dall'app: viene trasformato in testo e
+// messo in un segnalibro (vedi segnalibroLettoreLeghe), e gira sulla pagina
+// Rose di leghe.fantacalcio.it con la sessione dell'utente. Deve bastare a
+// se stesso: niente variabili o funzioni dell'app. Legge solo cio che la
+// pagina mostra (codice, costo, crediti), non chiama servizi di Fantacalcio.
+function lettoreLeghe(origine) {
+  (async () => {
+    const attendi = ms => new Promise(r => setTimeout(r, ms));
+    const alias = location.pathname.split('/')[1];
+    if (location.hostname !== 'leghe.fantacalcio.it' || !alias || alias === 'login') { alert('FantaOracle: apri prima la tua lega su leghe.fantacalcio.it, poi premi di nuovo.'); return; }
+    const vai = async percorso => { history.pushState({}, '', percorso); window.dispatchEvent(new PopStateEvent('popstate')); await attendi(300); };
+    const idSquadre = () => [...new Set([...document.querySelectorAll('ui-team-card[data-size="default"] nz-card[data-id]')].map(e => e.getAttribute('data-id')))];
+    if (!/\/view\/rosters/.test(location.pathname) || idSquadre().length === 0) {
+      await vai('/' + alias + '/view/rosters');
+      for (let k = 0; k < 40 && idSquadre().length === 0; k++) await attendi(250);
+    }
+    const ids = idSquadre();
+    if (ids.length === 0) { alert('FantaOracle: non trovo le squadre. Apri la pagina Rose della lega e riprova.'); return; }
+    const eroe = document.querySelector('ui-team-card[data-size="hero"] nz-card[data-id]');
+    const idMio = eroe ? eroe.getAttribute('data-id') : '';
+    const nomeDi = id => { const c = document.querySelector('ui-team-card[data-size="default"] nz-card[data-id="' + id + '"]'); return c ? c.innerText.split('\n').map(x => x.trim()).filter(Boolean)[0] : ''; };
+    const righe = () => [...document.querySelectorAll('table tbody tr')].map(r => { const card = r.querySelector('ui-player-card[data-id]'); if (!card) return null; const td = [...r.querySelectorAll('td')].map(x => x.innerText.trim()); const nome = r.querySelector('.truncate'); return [card.getAttribute('data-id'), td[3] || '', nome ? nome.textContent.trim() : '']; }).filter(Boolean);
+    const crediti = () => { const t = document.body.innerText.split('\n').map(x => x.trim()).filter(Boolean); const i = t.indexOf('Crediti'); return i > 0 && /^\d+$/.test(t[i - 1]) ? Number(t[i - 1]) : null; };
+    const avviso = document.createElement('div');
+    avviso.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#160f2c;color:#fff;padding:10px 16px;border-radius:10px;font:14px sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.5)';
+    document.body.appendChild(avviso);
+    const squadre = []; let firmaPrima = '';
+    for (let n = 0; n < ids.length; n++) {
+      const id = ids[n];
+      avviso.textContent = 'FantaOracle: leggo le rose, ' + (n + 1) + ' di ' + ids.length + '…';
+      if (!location.pathname.endsWith('/' + id)) await vai('/' + alias + '/view/rosters/' + id);
+      let g = [];
+      for (let k = 0; k < 40; k++) { g = righe(); const firma = g.map(x => x[0]).join(','); if (g.length && firma !== firmaPrima && location.pathname.endsWith('/' + id)) break; await attendi(250); }
+      firmaPrima = g.map(x => x[0]).join(',');
+      if (!g.length) { avviso.remove(); alert('FantaOracle: non riesco a leggere la rosa ' + (n + 1) + '. Riprova.'); return; }
+      squadre.push({ n: nomeDi(id), c: crediti(), g });
+    }
+    avviso.remove();
+    const mia = idMio ? nomeDi(idMio) : '';
+    const dati = { v: 1, lega: alias, letto: Date.now(), mia, squadre };
+    const testo = btoa(unescape(encodeURIComponent(JSON.stringify(dati))));
+    window.open(origine + '/app#leghe=' + encodeURIComponent(testo), '_blank');
+  })();
+}
+function segnalibroLettoreLeghe() {
+  return 'javascript:' + encodeURIComponent('(' + lettoreLeghe.toString() + ')(' + JSON.stringify(location.origin) + ');');
+}
+// I dati vanno messi da parte SUBITO, al caricamento della pagina: prima che
+// l'utente passi dalla schermata iniziale l'indirizzo puo cambiare.
+try { raccogliImportLegheDaUrl(); } catch (e) {}
+
 function parseListinoWithSheetJS(data, fileName, opts) {
   const workbook = XLSX.read(data, opts);
   
@@ -6204,7 +6438,13 @@ function parseListinoWithSheetJS(data, fileName, opts) {
   // Converte tutto il foglio in array of arrays (incluse righe vuote)
   let rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
   if (rows.length < 2) { showToast('❌ File con meno di 2 righe.'); return; }
+  return elaboraRigheListino(rows, fileName);
+}
 
+// Seconda meta del caricamento: dalle righe (di un file, o lette direttamente
+// da Leghe Fantacalcio con importaDaLeghe) al listone di lega e alla rosa.
+// Separata l'8/12/2026 perche la lettura diretta non passa da un file.
+function elaboraRigheListino(rows, fileName) {
   // === Export "ROSE" di Leghe Fantacalcio ===
   // Formato diverso da quello di Fantacalcio.it: contiene SOLO le rose, con le
   // fantasquadre affiancate a coppie di colonne (nome, costo) e una colonna
@@ -6217,12 +6457,16 @@ function parseListinoWithSheetJS(data, fileName, opts) {
     if (!tradotte) return; // il messaggio l'ha gia dato la funzione
     rows = tradotte;
   } else if (sembraExportRoseCSV(rows)) {
-    // Stesso export ma in CSV: contiene gli ID numerici di Fantacalcio.it al
-    // posto dei nomi, e il listone caricato non conserva quegli ID. Invece di
-    // far fallire il parser con un errore incomprensibile, si dice cosa fare:
-    // l'Excel dello stesso export ha i nomi e funziona.
-    showToast('❌ Questo CSV contiene solo codici numerici. Scarica la versione Excel (.xlsx) delle rose: contiene i nomi.');
-    return;
+    // Stesso export ma in CSV: codici numerici di Fantacalcio.it al posto dei
+    // nomi. Fino all'8/12/2026 veniva rifiutato; ora il listone ufficiale
+    // conserva i codici (codFanta) e li si traduce in nomi.
+    const voci = rows.filter(r => r && r.length >= 3 && /^\d+$/.test(String(r[1] || '').trim()))
+      .map(r => ({ squadra: String(r[0] || '').trim(), id: String(r[1]).trim(), costo: String(r[2] || '').trim() }));
+    const affiancate = righeRoseDaVoci(voci);
+    if (!affiancate) return; // il messaggio l'ha gia dato la funzione
+    const tradotte = traduciExportRose(affiancate);
+    if (!tradotte) return;
+    rows = tradotte;
   }
   
   // Trova la riga header: cerca nelle prime 10 righe quella che ha "Nome"+"R" o "Ruolo"
@@ -9750,6 +9994,7 @@ function enterApp(ev) {
     loadListinoFromStorage();
     loadRosterFromStorage();
     loadCalendarioFromStorage();
+    try { avviaAttesaImportLeghe(); } catch (e) { console.warn('[Leghe] import', e); }
     oracleLoadState();
     updateListinoBadge();
     renderField();
