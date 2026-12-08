@@ -4523,6 +4523,7 @@ body::before { opacity:.2; }
           <!-- players -->
           <div id="fieldPlayers"></div>
         </div>
+        <div id="totaleAtteso" style="display:none;margin:12px 0 4px;padding:12px 14px;border:1px solid rgba(245,197,66,0.3);background:rgba(245,197,66,0.05);border-radius:12px"></div>
         
         <div class="role-legend">
           <span class="role-legend-item"><span class="role-legend-dot" style="background:#ff8c1a"></span>POR</span>
@@ -7518,6 +7519,10 @@ function runOracleEngine(silent) {
     p._oracleInfo = r;
     predictions[rosterNormalizeName(p.name)] = { exp: r.expected, role: p.role, name: p.name, model: 'form-v2' };
   });
+  // Fantavoto atteso: stima in fantapunti, a parte dall'indice. Non entra
+  // nella scelta dell'undici ne nei pesi: si mostra e si misura.
+  calcolaFantavotiAttesi(all);
+  all.forEach(p => { const f = p._oracleInfo && p._oracleInfo.fv; if (f) predictions[rosterNormalizeName(p.name)].fv = parseFloat(f.atteso.toFixed(2)); });
   alignOracleFormation();
   // Anche il ricalcolo silenzioso (apertura del tab Oracle) lascia l'ora:
   // fino al 9/11 il tab non diceva QUANDO aveva calcolato e non salvava
@@ -7622,6 +7627,118 @@ function oracleBestFormation() {
     p => indice(p) * (unavailable(p) ? 0.5 : 1),
     p => unavailable(p) ? null : leagueExpectedVote(p),
     riskOf);
+}
+
+// ============================================================
+// FANTAVOTO ATTESO E TOTALE DELL'UNDICI (8/12/2026)
+// ------------------------------------------------------------
+// Il modello sta in assets/league-rules.js (fantavotoStats,
+// expectedFantavoto, expectedTotal) con la sua misura. Qui lo si alimenta
+// coi dati dell'app e lo si mostra. Regola che vale per tutto il blocco:
+// e un LIVELLO in fantapunti, non un pronostico. Sul singolo sbaglia in
+// media di un punto, sul totale di sei o sette: per questo il totale esce
+// sempre con la forchetta e con la probabilita delle fasce gol.
+// ============================================================
+let _fvStatsCache = { chiave: null, stats: null };
+// Le regole con cui si contano i fantapunti: quelle verificate della lega,
+// altrimenti le classiche (gol 3, assist 1, porta inviolata 1).
+function regoleFantavoto() {
+  return activeLeagueRules() || FantaLeagueRules.classiche;
+}
+function statisticheFantavoto(rules) {
+  const voti = Array.isArray(votiGlobaliInMemoria) ? votiGlobaliInMemoria : [];
+  const src = (Array.isArray(listinoGlobaleInMemoria) && listinoGlobaleInMemoria.length) ? listinoGlobaleInMemoria
+            : ((listone && listone.players) ? listone.players : []);
+  const chiave = [rules.id, voti.length, voti.reduce((n, d) => n + Object.keys(d.votes || {}).length, 0), src.length, calendario.giornate.length].join('|');
+  if (_fvStatsCache.chiave === chiave) return _fvStatsCache.stats;
+  const ruoli = {};
+  src.forEach(p => { if (p && p.name && p.role) ruoli[rosterNormalizeName(p.name) + '|' + normTeamName(p.team)] = p.role; });
+  const partite = {};
+  calendario.giornate.forEach(g => {
+    const m = {};
+    (g.matches || []).forEach(x => { const h = normTeamName(x.home), a = normTeamName(x.away); m[h] = { opp: a, home: true }; m[a] = { opp: h, home: false }; });
+    partite[parseInt(g.num, 10)] = m;
+  });
+  const stats = FantaLeagueRules.fantavotoStats(voti, (k, t) => ruoli[k + '|' + t] || null, (g, t) => (partite[g] || {})[t] || null, rules, normTeamName);
+  _fvStatsCache = { chiave, stats };
+  return stats;
+}
+// Scrive p._oracleInfo.fv per ogni giocatore. Con meno di 3 giornate di voti
+// non c'e niente su cui stimare: resta null e l'interfaccia non mostra nulla.
+function calcolaFantavotiAttesi(all) {
+  try {
+    const rules = regoleFantavoto();
+    const stats = statisticheFantavoto(rules);
+    all.forEach(p => {
+      if (!p._oracleInfo) return;
+      const c = p._oracleInfo.ctx;
+      const fv = stats.giornate >= 3
+        ? FantaLeagueRules.expectedFantavoto(stats, { key: rosterNormalizeName(p.name), team: normTeamName(p.team), role: p.role }, c ? { opp: c.oppNorm, home: c.home } : null, rules)
+        : null;
+      p._oracleInfo.fv = fv || null;
+    });
+  } catch (e) { console.warn('[Oracle] fantavoto atteso non calcolato:', e); }
+}
+// Totale atteso di un undici. Chi ha meno del 90% di probabilita di prendere
+// voto pesa per quella probabilita; per il resto conta il primo cambio di
+// ruolo in panchina dato per presente (zero se non c'e: si gioca in dieci).
+// → { totale, basso, alto, fasce, modificatore, mancanti, incerti, regoleNote } oppure null.
+function totaleAttesoDi(undici, panchina) {
+  const vivo = p => p && p.name && p.name !== '---' && !p.isEmpty;
+  const fvDi = p => (p._oracleInfo && p._oracleInfo.fv) ? p._oracleInfo.fv.atteso : null;
+  const vivi = (undici || []).filter(vivo);
+  if (!vivi.length || vivi.some(p => fvDi(p) === null)) return null;
+  const riserve = (panchina || []).filter(p => vivo(p) && fvDi(p) !== null && !vivi.includes(p));
+  const usate = new Set();
+  let incerti = 0;
+  const voci = vivi.map(p => {
+    const pv = (p._oracleInfo && isFinite(p._oracleInfo.pVoto)) ? p._oracleInfo.pVoto : 1;
+    let atteso = fvDi(p);
+    if (pv < 0.9) {
+      incerti++;
+      const cambio = riserve.find(r => r.role === p.role && !usate.has(r) && !(isFinite(r._oracleInfo.pVoto) && r._oracleInfo.pVoto < 0.5));
+      if (cambio) usate.add(cambio);
+      atteso = pv * atteso + (1 - pv) * (cambio ? fvDi(cambio) : 0);
+    }
+    return { role: p.role, atteso };
+  });
+  const legaNota = activeLeagueRules();
+  let mod = 0;
+  if (legaNota) {
+    const m = FantaLeagueRules.defense(vivi, legaNota, p => leagueExpectedVote(p));
+    mod = FantaLeagueRules.expectedDefense(m, vivi.filter(p => p.role === 'D').length, legaNota);
+  }
+  const t = FantaLeagueRules.expectedTotal(voci, mod, regoleFantavoto());
+  if (!t) return null;
+  return Object.assign(t, { mancanti: Math.max(0, 11 - vivi.length), incerti, regoleNote: !!legaNota });
+}
+function fasceGolTesto(t) {
+  return t.fasce.slice(0, 3).map(f => f.gol + (f.gol === 1 ? ' gol ' : ' gol ') + Math.round(f.p * 100) + '%').join(' · ');
+}
+function totaleAttesoHtml(t) {
+  const nota = 'Somma dei fantavoti attesi di chi è in campo, con le regole ' + (t.regoleNote ? 'della tua lega' : 'classiche: il regolamento di questa lega non è verificato')
+    + (t.modificatore >= 0.05 ? ', modificatore difesa atteso +' + t.modificatore.toFixed(1) + ' compreso' : '')
+    + '. Il totale vero cade nella forchetta circa otto volte su dieci.'
+    + (t.incerti ? ' ' + t.incerti + (t.incerti === 1 ? ' titolare in dubbio: pesato' : ' titolari in dubbio: pesati') + ' col primo cambio di ruolo.' : '')
+    + (t.mancanti ? ' Mancano ' + t.mancanti + ' giocatori: contano zero.' : '');
+  return '<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">'
+    + '<span style="font-family:\'Bebas Neue\',sans-serif;font-size:13px;letter-spacing:2px;color:var(--muted)">TOTALE ATTESO</span>'
+    + '<span style="font-family:\'Bebas Neue\',sans-serif;font-size:30px;line-height:1;color:var(--gold)">' + Math.round(t.totale) + '</span>'
+    + '<span style="font-family:\'DM Mono\',monospace;font-size:12px;color:var(--text)">probabile tra ' + Math.round(t.basso) + ' e ' + Math.round(t.alto) + '</span>'
+    + '</div>'
+    + '<div style="font-family:\'DM Mono\',monospace;font-size:12px;color:var(--oracle);margin-top:6px">' + fasceGolTesto(t) + '</div>'
+    + '<div style="font-size:11px;color:var(--muted);line-height:1.5;margin-top:6px">' + nota + '</div>';
+}
+// Sotto il campo: il totale di CHI E SCHIERATO ADESSO, modulo compreso.
+// Si ridisegna con il campo, quindi segue ogni cambio.
+function renderTotaleAtteso() {
+  const box = document.getElementById('totaleAtteso');
+  if (!box) return;
+  let t = null;
+  try { t = totaleAttesoDi(players.starters, players.bench); } catch (e) { t = null; }
+  if (!t) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.innerHTML = totaleAttesoHtml(t);
+  box.style.display = '';
 }
 
 // ============================================================
@@ -8522,7 +8639,8 @@ function renderOracleHeroStats() {
   if (!el) return;
   const days = Array.isArray(votiGlobaliInMemoria) ? votiGlobaliInMemoria.length : 0;
   el.innerHTML = '<div class="oracle-hero-stat"><div class="ohs-val">' + days + '</div><div class="ohs-label">Giornate admin disponibili</div></div>'
-    + '<div style="font-size:12px;color:var(--muted)">Indice orientativo /10 per scegliere chi schierare. Qualità dei dati /100: non è una probabilità di successo.</div>';
+    + '<div style="font-size:12px;color:var(--muted)">Indice orientativo /10 per scegliere chi schierare. Qualità dei dati /100: non è una probabilità di successo.'
+    + (days >= 3 ? ' Il fantavoto atteso (fv) è una stima in fantapunti con le regole della lega, se il giocatore prende voto: dà il livello, sul singolo sbaglia in media di un punto.' : '') + '</div>';
 }
 
 // ============================================================
@@ -8672,7 +8790,9 @@ function renderOraclePicks() {
       + '<div class="oracle-pick-name">' + escapeHtml(p.name) + '</div>'
       + '<div class="oracle-pick-stats">'
       + '<div class="oracle-pick-stat expected"><div class="oracle-pick-stat-label">Indice /10</div><div class="oracle-pick-stat-value">' + info.expected.toFixed(1) + '</div></div>'
-      + '<div class="oracle-pick-stat boost"><div class="oracle-pick-stat-label">Contesto</div><div class="oracle-pick-stat-value" style="color:' + (boost >= 0 ? 'var(--green)' : 'var(--red)') + '">' + boostSign + boost.toFixed(1) + '</div></div>'
+      + (info.fv
+          ? '<div class="oracle-pick-stat boost"><div class="oracle-pick-stat-label">Fantavoto atteso</div><div class="oracle-pick-stat-value" style="color:var(--gold)">' + info.fv.atteso.toFixed(1) + '</div></div>'
+          : '<div class="oracle-pick-stat boost"><div class="oracle-pick-stat-label">Contesto</div><div class="oracle-pick-stat-value" style="color:' + (boost >= 0 ? 'var(--green)' : 'var(--red)') + '">' + boostSign + boost.toFixed(1) + '</div></div>')
       + '<div class="oracle-pick-stat"><div class="oracle-pick-stat-label">Dati /100</div><div class="oracle-pick-stat-value" style="color:' + confColor + '">' + info.confidence + '</div></div>'
       + '</div>'
       + '<div class="oracle-pick-reason">💡 ' + escapeHtml(reason) + '</div>'
@@ -8770,6 +8890,17 @@ function renderModuloChoice(best) {
   return status;
 }
 
+// Totale atteso dell'undici CONSIGLIATO, da confrontare con quello sotto il campo.
+function totaleConsigliatoHtml(best) {
+  try {
+    if (!best || !Array.isArray(best.picks)) return '';
+    const tutti = [...players.starters, ...players.bench];
+    const t = totaleAttesoDi(best.picks, tutti.filter(p => !best.picks.includes(p)));
+    if (!t) return '';
+    return '<div style="font-family:\'DM Mono\',monospace;font-size:12px;color:var(--text);margin-top:8px">Totale atteso con questo undici: <b style="color:var(--gold)">' + Math.round(t.totale) + '</b>, probabile tra ' + Math.round(t.basso) + ' e ' + Math.round(t.alto) + '</div>'
+      + '<div style="font-family:\'DM Mono\',monospace;font-size:11px;color:var(--oracle);margin-top:4px">' + fasceGolTesto(t) + '</div>';
+  } catch (e) { return ''; }
+}
 function renderOracleModulo() {
   try { aggiornaDeadlineOracle(); } catch (e) {}
   const box = document.getElementById('oracleModuloBox');
@@ -8784,6 +8915,7 @@ function renderOracleModulo() {
     + '<div class="modulo-status" style="justify-content:center">' + choiceStatus + '</div>'
     + '<div style="font-family:\'DM Mono\',monospace;font-size:13px;color:var(--oracle);margin-top:10px">' + (best.formTotal / Math.max(1,best.filled)).toFixed(1) + '/10 · indice medio orientativo</div>'
     + (rules ? '<div style="font-size:12px;color:var(--gold);margin-top:8px">Modificatore difesa atteso: ' + (best.modifier.available ? (best.modifier.atteso > 0 ? '+' + best.modifier.atteso.toFixed(1) + ' a partita, in media' : 'nessuno, servono quattro difensori') : 'non stimabile: mancano voti base') + '</div>' : '')
+    + totaleConsigliatoHtml(best)
     + coperturaPanchinaHtml(best)
     + (missing > 0 ? '<div style="font-size:11px;color:var(--orange);margin-top:6px">⚠️ Mancano ' + missing + ' giocatori per completarlo</div>' : '')
     + '<button class="oracle-cta gold" style="margin-top:16px;width:100%" onclick="applyOracleFormation()">APPLICA AL CAMPO →</button>'
@@ -15582,6 +15714,7 @@ function renderField() {
   
   // Aggiorna eventuale alert "mancano giocatori"
   updateMissingSlotsAlert(missingByRole);
+  try { renderTotaleAtteso(); } catch (e) {}
 }
 
 function roleLabel(r) {
@@ -16067,6 +16200,66 @@ function misuraPerFattore(coppie, voci) {
 // ============================================================
 // MISURA ORACLE (retro) — pannellino solo-admin, in STRUMENTI
 // ============================================================
+// FANTAVOTO ATTESO, misurato come lo vede un utente: per ogni giornata si
+// stima coi soli voti delle giornate precedenti e si confronta col fantavoto
+// vero di chi ha preso voto. Non serve una foto: il modello dipende solo dai
+// voti pubblicati e dal calendario, quindi si ricostruisce identico.
+// giocatori: [{name, team, role}] (listino). → una riga per giornata.
+function misuraFantavotoAtteso(giornate, giocatori, rules) {
+  const ruoli = {};
+  (giocatori || []).forEach(p => { if (p && p.name && p.role) ruoli[rosterNormalizeName(p.name) + '|' + normTeamName(p.team)] = p.role; });
+  const partite = {};
+  (calendario.giornate || []).forEach(g => {
+    const m = {};
+    (g.matches || []).forEach(x => { const h = normTeamName(x.home), a = normTeamName(x.away); m[h] = { opp: a, home: true }; m[a] = { opp: h, home: false }; });
+    partite[parseInt(g.num, 10)] = m;
+  });
+  const ruoloDi = (k, t) => ruoli[k + '|' + t] || null;
+  const partitaDi = (g, t) => (partite[g] || {})[t] || null;
+  const media = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const riassunto = casi => casi.length ? { n: casi.length, mae: media(casi.map(c => Math.abs(c.reale - c.atteso))), scarto: media(casi.map(c => c.reale - c.atteso)) } : { n: 0, mae: null, scarto: null };
+  const righe = [];
+  const ordinate = giornate.slice().sort((a, b) => a.giornata - b.giornata);
+  ordinate.forEach((G, i) => {
+    if (i < 3) return; // servono almeno tre giornate di base
+    const stats = FantaLeagueRules.fantavotoStats(ordinate.slice(0, i), ruoloDi, partitaDi, rules, normTeamName);
+    const casi = [];
+    Object.keys(G.votes || {}).forEach(k => {
+      const rec = G.votes[k], t = normTeamName(rec && rec.team), ro = ruoloDi(k, t);
+      if (!ro) return;
+      const e = FantaLeagueRules.eventsForRecord(rec, rules);
+      if (!e || e.noVote || typeof e.vote !== 'number') return;
+      const reale = FantaLeagueRules.score(e, ro, rules);
+      const pr = FantaLeagueRules.expectedFantavoto(stats, { key: k, team: t, role: ro }, partitaDi(G.giornata, t), rules);
+      if (reale === null || !pr) return;
+      casi.push({ ro, reale, atteso: pr.atteso });
+    });
+    if (casi.length < 50) return;
+    const riga = Object.assign({ g: G.giornata, perRuolo: {} }, riassunto(casi));
+    ['P', 'D', 'C', 'A'].forEach(ro => { riga.perRuolo[ro] = riassunto(casi.filter(c => c.ro === ro)); });
+    // quanto farebbe "la media del ruolo per tutti": il termine di paragone
+    const mediaRuolo = {}; ['P', 'D', 'C', 'A'].forEach(ro => { mediaRuolo[ro] = media(casi.filter(c => c.ro === ro).map(c => c.reale)); });
+    riga.maeMediaRuolo = media(casi.map(c => Math.abs(c.reale - mediaRuolo[c.ro])));
+    righe.push(riga);
+  });
+  return righe;
+}
+function misuraFantavotoAttesoHtml(righe, nomeRegole) {
+  if (!righe || !righe.length) return '';
+  const n2 = x => x == null ? '—' : x.toFixed(2);
+  const segno = x => x == null ? '—' : (x >= 0 ? '+' : '') + x.toFixed(2);
+  const colore = x => x == null ? 'var(--muted)' : Math.abs(x) <= 0.25 ? 'var(--green)' : Math.abs(x) <= 0.6 ? 'var(--gold)' : 'var(--orange)';
+  const cella = r => '<td style="color:' + colore(r.scarto) + '">' + segno(r.scarto) + ' <span style="color:var(--muted)">(' + n2(r.mae) + ')</span></td>';
+  return '<div style="margin-top:12px;font-family:\'DM Mono\',monospace;font-size:12px">'
+    + '<div style="color:var(--muted);margin-bottom:4px">Fantavoto atteso contro fantavoto vero · regole ' + escapeHtml(nomeRegole) + ' · stima fatta coi soli voti precedenti</div>'
+    + '<table style="width:100%;border-collapse:collapse"><tr style="color:var(--muted);text-align:right"><th style="text-align:left;padding:4px">Giornata</th><th>giocatori</th><th>errore medio</th><th>media ruolo</th><th>scarto</th><th>P</th><th>D</th><th>C</th><th>A</th></tr>'
+    + righe.slice(-8).map(r => '<tr style="text-align:right;border-top:1px solid var(--border)"><td style="text-align:left;padding:4px">G' + r.g + '</td><td>' + r.n + '</td><td>' + n2(r.mae) + '</td><td style="color:var(--muted)">' + n2(r.maeMediaRuolo) + '</td><td style="color:' + colore(r.scarto) + '">' + segno(r.scarto) + '</td>'
+      + ['P', 'D', 'C', 'A'].map(ro => cella(r.perRuolo[ro])).join('') + '</tr>').join('')
+    + '</table>'
+    + '<div class="admin-tools-note">Scarto = vero meno atteso: sopra zero la stima era bassa. Tra parentesi l\'errore medio del ruolo. "Media ruolo" è l\'errore che si farebbe dando a tutti la media del loro ruolo: il fantavoto atteso dà il livello, sul singolo non la batte di molto. I portieri sono pochi per giornata (una ventina): il loro scarto balla.</div>'
+    + '</div>';
+}
+
 // Ricostruisce, per ogni giornata con voti pubblicati, una previsione BASE
 // con i soli ingredienti STORICIZZATI nel cloud: voti admin delle giornate
 // precedenti (base + forma, stessi pesi del motore: 0.65/0.35), consenso
@@ -16184,6 +16377,12 @@ async function misuraOracleRetro() {
     try { formLeghe = await misuraFormazioniLeghe(giornate, await ensureSupabaseReady()); }
     catch (e) { formErr = String(e && e.message || e); }
     const segno1 = x => (x > 0 ? '+' : '') + x.toFixed(1);
+    // Fantavoto atteso: misura a parte, con le regole Premier come riferimento.
+    let htmlFantavoto = '';
+    try {
+      const giocatoriFv = listinoFull.length ? listinoFull : (Array.isArray(listinoGlobaleInMemoria) ? listinoGlobaleInMemoria : []);
+      htmlFantavoto = misuraFantavotoAttesoHtml(misuraFantavotoAtteso(giornate, giocatoriFv, FantaLeagueRules.premier), FantaLeagueRules.premier.name);
+    } catch (e) { htmlFantavoto = '<div style="margin-top:12px;font-size:12px;color:var(--orange)">Fantavoto atteso: misura non riuscita (' + escapeHtml(String(e && e.message || e)) + ').</div>'; }
     let htmlFormazioni = '';
     if (formErr) {
       htmlFormazioni = '<div style="margin-top:12px;font-size:12px;color:var(--orange)">Formazioni di lega: lettura non riuscita (' + escapeHtml(formErr) + ')</div>';
@@ -16272,6 +16471,7 @@ async function misuraOracleRetro() {
               + (typeof p.tit === 'number' ? ', ' + p.tit + '%' : '') + ')').join(', ')
             + (t.assenti.length > 15 ? '…' : '') + '</div>' : '')
           + '</div>').join('') + '</div>' : '')
+      + htmlFantavoto
       + htmlFormazioni
       + '<div class="admin-tools-note">Righe normali: retro-calcolo BASE (esclusi probabili, infermeria, ricalibrazione, avversario, listini di lega — non storicizzati; solo giocatori con almeno un voto precedente). '
       + 'Righe <span style="color:var(--oracle)">❄ completa</span>: la foto pre-deadline del motore vero, misurata sugli stessi giocatori della riga base. '
@@ -16778,7 +16978,8 @@ function showPlayerDetail(p) {
   const info = p._oracleInfo;
   if (info) {
     const factors = (info.factors || []).slice(0, 3);
-    oracleHtml = `<div class="pd-oracle">Indice Oracle <b>${info.expected.toFixed(1)}/10</b> · qualità dati ${info.confidence}/100` +
+    const fvTxt = info.fv ? ` · fantavoto atteso <b>${info.fv.atteso.toFixed(1)}</b> <span style="color:var(--muted)">(voto ${info.fv.voto.toFixed(1)}, bonus ${info.fv.bonus >= 0 ? '+' : '−'}${Math.abs(info.fv.bonus).toFixed(1)})</span>` : '';
+    oracleHtml = `<div class="pd-oracle">Indice Oracle <b>${info.expected.toFixed(1)}/10</b>${fvTxt} · qualità dati ${info.confidence}/100` +
       (factors.length ? `<ul class="pd-factors">${factors.map(f => '<li>' + escapeHtml(f) + '</li>').join('')}</ul>` : '') +
       `</div>`;
   } else {
@@ -16871,7 +17072,9 @@ function renderLists() {
         <div class="pli-role" style="background:${rc}22;color:${rc}">${p.role}</div>
         <div class="pli-info"><div class="pli-name" style="${isAlerted?'color:var(--red);font-weight:600':''}">${isAlerted?'🚑 ':titMark}${escapeHtml(p.name)}</div><div class="pli-fixture">${playerFixtureHtml(p)}</div></div>
         ${p.rigorista ? '<span class="chip-rig" title="Rigorista designato">RIG</span>' : ''}
-        ${currentMode === 'oracle' ? `<div class="pli-oracle">${diff > 0 ? '+' : ''}${diff}</div>` : ''}
+        ${currentMode === 'oracle' ? (p._oracleInfo && p._oracleInfo.fv
+          ? `<div class="pli-oracle" title="Fantavoto atteso con le regole della lega, se prende voto">fv ${p._oracleInfo.fv.atteso.toFixed(1)}</div>`
+          : `<div class="pli-oracle">${diff > 0 ? '+' : ''}${diff}</div>`) : ''}
         <div class="pli-score" style="color:${score >= 7 ? 'var(--green)' : score >= 6.5 ? 'var(--gold)' : 'var(--muted)'}">${score.toFixed(1)}</div>
       `;
       el.appendChild(item);
@@ -16948,7 +17151,7 @@ function renderRosaCompleta() {
   html += '</div>';
   html += '<div class="rosa-legenda">Il bordo verde a sinistra segna chi e in campo. '
         + '<span class="chip-rig">RIG</span> e il rigorista designato. '
-        + (currentMode === 'oracle' ? 'Il numero è un indice orientativo Oracle, non un fantavoto previsto. ' : 'Il numero è la fantamedia di listino. ')
+        + (currentMode === 'oracle' ? 'Il numero è l\'indice orientativo Oracle; il fantavoto atteso è nella lista dei titolari e nella scheda. ' : 'Il numero è la fantamedia di listino. ')
         + 'Tocca un giocatore per aprirne la scheda.</div>';
   box.innerHTML = html;
   // Il nome viaggia in un attributo, non dentro una stringa JS nell'onclick:

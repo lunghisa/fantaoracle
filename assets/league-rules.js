@@ -193,6 +193,122 @@
     }
     return result;
   }
-  const api={formSignal,premier,fagioli,eventsForRecord,resolve,score,defense,expectedDefense,matchScore,best,readEvents};
+  // ============================================================
+  // FANTAVOTO ATTESO (8/12/2026, richiesta di Sacha: "il fantavoto atteso
+  // insieme all'indice, col totale di squadra").
+  // E una cosa diversa dall'indice: l'indice serve a ORDINARE i giocatori ed
+  // e uguale per tutte le leghe; questo e una stima in fantapunti con le
+  // regole della lega, SE il giocatore prende voto. Non decide chi schierare.
+  //
+  // Come e fatto. Per ogni giocatore due medie tenute separate, perche si
+  // fidano in modo diverso dei pochi dati: il voto puro (stabile) e il bonus
+  // netto, cioe fantavoto meno voto (rumoroso: un gol alla seconda giornata
+  // non fa un bomber). Ognuna e tirata verso la media del ruolo con un peso
+  // fisso: Kv e Kb sono "quante partite vale la media del ruolo".
+  // Poi il contesto, dai gol veri delle squadre: gol subiti attesi
+  // (difesa propria x attacco avversario / media, corretto casa-fuori) e
+  // gol fatti attesi. Il bonus positivo cresce con la radice dei gol fatti
+  // attesi, il voto scende di 0.15 per ogni gol subito atteso in piu.
+  // Portieri a parte, come osservato da Sacha ("se non para un rigore
+  // difficilmente passa il 6 e a ogni gol perde un punto"): voto medio dei
+  // portieri meno i gol subiti attesi, piu la porta inviolata per la sua
+  // probabilita (Poisson: e^-gol attesi).
+  //
+  // Retro-calcolo G6-G14 con QUESTE funzioni, giornata per giornata e coi
+  // soli dati precedenti (2826 casi, regole Premier): livello centrato in
+  // ogni quinto (previsto 5.83/6.10/6.28/6.50/7.01, reale 5.82/6.01/6.22/
+  // 6.42/7.00); correlazione col reale P 0.18, D 0.19, C 0.17, A 0.25;
+  // errore medio 1.08 punti contro 1.09 di "media del ruolo per tutti".
+  // Vale quindi come LIVELLO, non come pronostico del singolo: da mostrare
+  // sempre con la forchetta. Chi ha meno di 3 presenze e sovrastimato di
+  // 0.24 (250 casi): chi entra poco prende voti piu bassi della media.
+  // Totale di un undici (2700 undici per modulo, pescati tra i meglio
+  // previsti di squadre diverse): 4-3-3 atteso 72.1, reale 71.9, scarto
+  // tipico 6.5 punti (modello 6.5); il reale cade nella forchetta 81 volte
+  // su 100. Soglie gol: >=66 previsto 82% reale 83, >=72 51/46, >=78 18/18.
+  // Gli scarti per ruolo (sd) sono quelli misurati: P 2.0, D 1.3, C 1.7, A 2.2.
+  // ============================================================
+  const FV_MODEL=Object.freeze({Kv:4,Kb:16,Kt:4,pesoPriori:20,golMedi:1.3,casa:1.1,gamma:0.5,votoPerGol:0.15,
+    priori:Object.freeze({P:{v:6.1,b:-1.1},D:{v:6.0,b:0},C:{v:6.05,b:0.35},A:{v:6.0,b:0.75}}),
+    sd:Object.freeze({P:2.0,D:1.3,C:1.7,A:2.3}),legame:1.09,quantile:1.2816});
+  // Regole classiche, per le leghe di cui non conosciamo il regolamento.
+  const classiche=Object.freeze({
+    id:'classiche-v1', name:'Regole classiche', voteSource:'Fantacalcio', yellowWithoutVote:false,
+    goals:{P:3,D:3,C:3,A:3}, penalties:3, assists:{normal:1,soft:1,gold:1}, cleanSheet:1,
+    defenseBands:[], firstGoal:66, goalStep:6, drawGap:4,
+  });
+  // Riassunto dei voti pubblicati. giorni: [{giornata, votes:{chiave:record}}];
+  // ruoloDi(chiave, squadra) → 'P'|'D'|'C'|'A'|null; partitaDi(giornata, squadra)
+  // → {opp, home}|null; norm: come si normalizza il nome di una squadra.
+  function fantavotoStats(giorni,ruoloDi,partitaDi,rules,norm) {
+    const n=typeof norm==='function'?norm:(x=>String(x||'').trim().toLowerCase());
+    const st={giocatori:{},ruoli:{P:{n:0,sv:0,sb:0},D:{n:0,sv:0,sb:0},C:{n:0,sv:0,sb:0},A:{n:0,sv:0,sb:0}},
+      squadre:{},lega:{n:0,g:0},casa:{n:0,g:0},giornate:0};
+    if(!rules||!Array.isArray(giorni))return st;
+    giorni.slice().sort((a,b)=>a.giornata-b.giornata).forEach(d=>{
+      const subiti={};let visti=0;
+      Object.keys(d.votes||{}).forEach(k=>{
+        const rec=d.votes[k],t=n(rec&&rec.team),ro=ruoloDi(k,t);
+        if(!ro||!st.ruoli[ro])return;
+        const e=eventsForRecord(rec,rules);
+        if(!e||e.noVote||typeof e.vote!=='number')return;
+        const fv=score(e,ro,rules);if(fv===null)return;
+        if(ro==='P')subiti[t]=(subiti[t]||0)+e.goalsConceded;
+        const h=st.giocatori[k]||(st.giocatori[k]={n:0,sv:0,sb:0});
+        h.n++;h.sv+=e.vote;h.sb+=fv-e.vote;
+        const r=st.ruoli[ro];r.n++;r.sv+=e.vote;r.sb+=fv-e.vote;visti++;
+      });
+      if(visti)st.giornate++;
+      // I gol subiti da una squadra sono i gol fatti dalla sua avversaria.
+      Object.keys(subiti).forEach(t=>{
+        const c=partitaDi(d.giornata,t);if(!c||!c.opp)return;
+        const s=st.squadre[t]||(st.squadre[t]={n:0,gf:0,gc:0});s.n++;s.gc+=subiti[t];
+        const o=st.squadre[c.opp]||(st.squadre[c.opp]={n:0,gf:0,gc:0});o.gf+=subiti[t];
+        st.lega.n++;st.lega.g+=subiti[t];
+        if(!c.home){st.casa.n++;st.casa.g+=subiti[t];} // subiti da chi e fuori = segnati da chi e in casa
+      });
+    });
+    return st;
+  }
+  // chi: {key, team, role}; partita: {opp, home} oppure null (senza
+  // calendario: nessuna correzione di contesto). Sempre "se prende voto".
+  function expectedFantavoto(stats,chi,partita,rules) {
+    if(!stats||!rules||!chi||!FV_MODEL.priori[chi.role])return null;
+    const M=FV_MODEL,pr=M.priori[chi.role],rr=stats.ruoli[chi.role];
+    const mv=(rr.sv+M.pesoPriori*pr.v)/(rr.n+M.pesoPriori),mb=(rr.sb+M.pesoPriori*pr.b)/(rr.n+M.pesoPriori);
+    const mu=stats.lega.n>=20&&stats.lega.g>0?stats.lega.g/stats.lega.n:M.golMedi;
+    const casa=stats.casa.n>=20?Math.max(1,Math.min(1.3,(stats.casa.g/stats.casa.n)/mu)):M.casa;
+    const tasso=(t,f)=>{const s=stats.squadre[t];return s?(s[f]+M.Kt*mu)/(s.n+M.Kt):mu;};
+    let xGC=mu,xGF=mu,spinta=1;
+    if(partita&&partita.opp){
+      xGC=tasso(chi.team,'gc')*tasso(partita.opp,'gf')/mu*(partita.home?2-casa:casa);
+      xGF=tasso(chi.team,'gf')*tasso(partita.opp,'gc')/mu*(partita.home?casa:2-casa);
+      spinta=Math.pow(Math.max(0.2,xGF/tasso(chi.team,'gf')),M.gamma);
+    }
+    const h=stats.giocatori[chi.key]||{n:0,sv:0,sb:0};
+    let voto,bonus;
+    if(chi.role==='P'){
+      voto=mv;bonus=-xGC+rules.cleanSheet*Math.exp(-xGC);
+    }else{
+      voto=(h.sv+M.Kv*mv)/(h.n+M.Kv)-M.votoPerGol*(xGC-mu);
+      bonus=(h.sb+M.Kb*mb)/(h.n+M.Kb);
+      if(bonus>0)bonus*=spinta;
+    }
+    return {atteso:voto+bonus,voto,bonus,presenze:h.n,xGC,xGF,contesto:!!(partita&&partita.opp)};
+  }
+  // voci: [{role, atteso}] dei giocatori che contano per il totale (undici).
+  // → totale, forchetta in cui cade 8 volte su 10, probabilita di ogni fascia gol.
+  function expectedTotal(voci,modificatore,rules) {
+    if(!rules||!Array.isArray(voci))return null;
+    const buone=voci.filter(v=>v&&FV_MODEL.sd[v.role]&&Number.isFinite(v.atteso));
+    if(!buone.length)return null;
+    const mod=Number.isFinite(modificatore)?modificatore:0;
+    const totale=buone.reduce((s,v)=>s+v.atteso,0)+mod;
+    const sd=FV_MODEL.legame*Math.sqrt(buone.reduce((s,v)=>s+FV_MODEL.sd[v.role]*FV_MODEL.sd[v.role],0));
+    const fasce=[1,2,3,4].map(gol=>{const soglia=rules.firstGoal+(gol-1)*rules.goalStep;return {gol,soglia,p:1-normCdf((soglia-totale)/sd)};});
+    return {totale,modificatore:mod,sd,basso:totale-FV_MODEL.quantile*sd,alto:totale+FV_MODEL.quantile*sd,fasce,giocatori:buone.length};
+  }
+  const api={formSignal,premier,fagioli,classiche,eventsForRecord,resolve,score,defense,expectedDefense,matchScore,best,readEvents,
+    fantavotoStats,expectedFantavoto,expectedTotal,FV_MODEL};
   if(typeof module==='object'&&module.exports)module.exports=api;else root.FantaLeagueRules=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
