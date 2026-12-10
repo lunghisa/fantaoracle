@@ -1,20 +1,26 @@
-# Congelamento ❄ automatico (scelta di Sacha, 10/12/2026).
-# Ogni 30 minuti, dalle 8 alle 21:30 UTC (9-22:30 in Svizzera d'inverno),
-# chiama /api/congela-previsioni con entroMinuti=120: il sito congela la
-# giornata solo se mancano al massimo 2 ore al primo calcio d'inizio e non
-# c'e gia una foto (anche quella fatta a mano resta intatta). Fuori finestra
-# risponde "troppo presto" e non fa niente.
+# Congelamento ❄ automatico, 15 minuti prima del primo calcio d'inizio
+# (decisione di Sacha, 10/12/2026).
+# I giri programmati di GitHub possono partire in ritardo, anche di 10-20
+# minuti, quindi non si punta su un giro "alle -15": ogni 20 minuti un giro
+# chiede al sito quanto manca, e se mancano meno di 80 minuti il giro
+# ASPETTA fino a -15 e solo allora fa la foto. Se la prima prova fallisce
+# (es. Fantacalcio.it lento) riprova ogni 2 minuti finche mancano almeno
+# 3 minuti. Dopo il fischio il sito rifiuta sempre.
+# "sovrascrivi": la foto di -15 sostituisce una fatta prima (anche a mano),
+# perche e la piu aggiornata.
 # Chiave: secret CONGELA_KEY del repository (stesso valore di
-# CONSIGLI_IMPORT_KEY su Vercel). Senza secret il job salta senza errori.
+# CONSIGLI_IMPORT_KEY su Vercel). Senza secret il job fallisce, cosi si vede.
 name: Congela previsioni
 
 on:
   schedule:
-    - cron: '*/30 8-21 * * *'
+    - cron: '*/20 8-21 * * *'
   workflow_dispatch:
 
 permissions: {}
 
+# Un solo giro alla volta: quello che sta aspettando il fischio non viene
+# interrotto dai successivi, che restano in coda e poi trovano la foto fatta.
 concurrency:
   group: congela
   cancel-in-progress: false
@@ -22,35 +28,51 @@ concurrency:
 jobs:
   congela:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 100
     steps:
-      - name: Chiama il sito
+      - name: Aspetta -15 minuti e congela
         env:
           CHIAVE: ${{ secrets.CONGELA_KEY }}
         run: |
           if [ -z "$CHIAVE" ]; then
-            echo "::notice::secret CONGELA_KEY non impostato: niente da fare"
-            exit 0
+            echo "::error::secret CONGELA_KEY non impostato"; exit 1
           fi
-          codice=$(curl -sS -o risposta.json -w '%{http_code}' --max-time 90 \
-            -X POST https://fantaoracle.ch/api/congela-previsioni \
-            -H "Authorization: Bearer $CHIAVE" \
-            -H 'Content-Type: application/json' \
-            --data '{"entroMinuti":120}') || codice=000
-          echo "HTTP $codice"
-          cat risposta.json 2>/dev/null; echo
-          minuti=$(jq -r '.minutiAlCalcio // empty' risposta.json 2>/dev/null || true)
-          gia=$(jq -r '.giaCongelata // false' risposta.json 2>/dev/null || echo false)
-          case "$codice" in
-            200) jq -e '.salvata == true' risposta.json >/dev/null 2>&1 && echo "::notice::foto ❄ salvata" ; exit 0 ;;
-            409)
-              # gia congelata o partita gia iniziata: normale. Altri 409
-              # (es. probabili non caricate) diventano errore solo se manca
-              # meno di 45 minuti: prima ci sono altri giri per riprovare.
-              if [ "$gia" = "true" ]; then exit 0; fi
-              if [ -n "$minuti" ] && [ "$minuti" -ge 0 ] && [ "$minuti" -lt 45 ]; then
-                echo "::error::foto ❄ non riuscita a $minuti minuti dal calcio d'inizio"; exit 1
-              fi
-              echo "::warning::non congelata in questo giro"; exit 0 ;;
-            *) echo "::error::risposta inattesa dal sito (HTTP $codice)"; exit 1 ;;
-          esac
+          chiama() {
+            codice=$(curl -sS -o risposta.json -w '%{http_code}' --max-time 90 \
+              -X POST https://fantaoracle.ch/api/congela-previsioni \
+              -H "Authorization: Bearer $CHIAVE" \
+              -H 'Content-Type: application/json' \
+              --data "$1") || codice=000
+            echo "HTTP $codice"; cat risposta.json 2>/dev/null; echo
+          }
+          campo() { jq -r "$1 // empty" risposta.json 2>/dev/null || true; }
+
+          # 1) quanto manca? (con entroMinuti 15 salva subito solo se siamo gia a -15)
+          chiama '{"entroMinuti":15,"sovrascrivi":true}'
+          if [ "$(campo .salvata)" = "true" ]; then echo "::notice::foto ❄ salvata"; exit 0; fi
+          minuti=$(campo .minutiAlCalcio)
+          if [ "$codice" != "200" ] && [ "$codice" != "409" ]; then
+            echo "::error::risposta inattesa dal sito (HTTP $codice)"; exit 1
+          fi
+          if [ -z "$minuti" ] || [ "$minuti" -lt 0 ] || [ "$minuti" -gt 80 ]; then
+            echo "Niente da fare in questo giro (minuti al calcio: ${minuti:-?})"; exit 0
+          fi
+
+          # 2) aspetta fino a -15 (contando sull'orario del calcio, non sul giro)
+          kickoff=$(campo .primoCalcio.ts)
+          bersaglio=$(( kickoff / 1000 - 15 * 60 ))
+          attesa=$(( bersaglio - $(date +%s) ))
+          if [ "$attesa" -gt 0 ]; then
+            echo "Aspetto $attesa secondi: foto alle $(TZ=Europe/Zurich date -d @$bersaglio '+%H:%M') ora svizzera"
+            sleep "$attesa"
+          fi
+
+          # 3) foto, con nuove prove ogni 2 minuti se non riesce
+          for prova in 1 2 3 4 5 6; do
+            chiama '{"entroMinuti":17,"sovrascrivi":true}'
+            if [ "$(campo .salvata)" = "true" ]; then echo "::notice::foto ❄ salvata"; exit 0; fi
+            minuti=$(campo .minutiAlCalcio)
+            if [ -n "$minuti" ] && [ "$minuti" -lt 3 ]; then break; fi
+            sleep 120
+          done
+          echo "::error::foto ❄ non riuscita prima del calcio d'inizio"; exit 1
