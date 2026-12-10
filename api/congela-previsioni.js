@@ -36,9 +36,11 @@
 // orario del primo calcio NON salva (il browser chiedeva conferma, qui non
 // c'e nessuno a cui chiederla); a primo calcio passato rifiuta sempre.
 
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-const { creaMotore, preparaGiornata } = require('../lib/motore-server.cjs');
+// import di default di un modulo CommonJS: funziona sia in Node ESM sia
+// quando Vercel trasforma la funzione in CommonJS (lo fa senza "type": "module",
+// e li import.meta non esiste).
+import motore from '../lib/motore-server.cjs';
+const { creaMotore, preparaGiornata } = motore;
 
 function db(path, opts = {}) {
   const url = `${process.env.SUPABASE_URL}/rest/v1/${path}`;
