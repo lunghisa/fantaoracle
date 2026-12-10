@@ -1,0 +1,56 @@
+# Congelamento ❄ automatico (scelta di Sacha, 10/12/2026).
+# Ogni 30 minuti, dalle 8 alle 21:30 UTC (9-22:30 in Svizzera d'inverno),
+# chiama /api/congela-previsioni con entroMinuti=120: il sito congela la
+# giornata solo se mancano al massimo 2 ore al primo calcio d'inizio e non
+# c'e gia una foto (anche quella fatta a mano resta intatta). Fuori finestra
+# risponde "troppo presto" e non fa niente.
+# Chiave: secret CONGELA_KEY del repository (stesso valore di
+# CONSIGLI_IMPORT_KEY su Vercel). Senza secret il job salta senza errori.
+name: Congela previsioni
+
+on:
+  schedule:
+    - cron: '*/30 8-21 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: congela
+  cancel-in-progress: false
+
+jobs:
+  congela:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Chiama il sito
+        env:
+          CHIAVE: ${{ secrets.CONGELA_KEY }}
+        run: |
+          if [ -z "$CHIAVE" ]; then
+            echo "::notice::secret CONGELA_KEY non impostato: niente da fare"
+            exit 0
+          fi
+          codice=$(curl -sS -o risposta.json -w '%{http_code}' --max-time 90 \
+            -X POST https://fantaoracle.ch/api/congela-previsioni \
+            -H "Authorization: Bearer $CHIAVE" \
+            -H 'Content-Type: application/json' \
+            --data '{"entroMinuti":120}') || codice=000
+          echo "HTTP $codice"
+          cat risposta.json 2>/dev/null; echo
+          minuti=$(jq -r '.minutiAlCalcio // empty' risposta.json 2>/dev/null || true)
+          gia=$(jq -r '.giaCongelata // false' risposta.json 2>/dev/null || echo false)
+          case "$codice" in
+            200) jq -e '.salvata == true' risposta.json >/dev/null 2>&1 && echo "::notice::foto ❄ salvata" ; exit 0 ;;
+            409)
+              # gia congelata o partita gia iniziata: normale. Altri 409
+              # (es. probabili non caricate) diventano errore solo se manca
+              # meno di 45 minuti: prima ci sono altri giri per riprovare.
+              if [ "$gia" = "true" ]; then exit 0; fi
+              if [ -n "$minuti" ] && [ "$minuti" -ge 0 ] && [ "$minuti" -lt 45 ]; then
+                echo "::error::foto ❄ non riuscita a $minuti minuti dal calcio d'inizio"; exit 1
+              fi
+              echo "::warning::non congelata in questo giro"; exit 0 ;;
+            *) echo "::error::risposta inattesa dal sito (HTTP $codice)"; exit 1 ;;
+          esac

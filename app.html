@@ -16698,6 +16698,47 @@ function compattaParts(parts) {
   return out;
 }
 
+// La foto ❄ vera e propria: dal listone attivo (campi del cloud) alle
+// previsioni per giocatore, con probabili, infermeria e consenso gia in
+// memoria. La usano il bottone admin e, lato server, api/congela-previsioni
+// (10/12/2026): una sola copia del calcolo, cosi le due foto sono confrontabili.
+function fotoPrevisioniDaListone(grezzi) {
+  // listone cloud → forma-giocatore che il motore capisce (dialetto campi)
+  const players = grezzi.filter(p => p && p.name && p.role).map(p => ({
+    name: p.name, team: p.team || '', role: p.role,
+    quotation: p.quotation !== undefined ? p.quotation : (p.quotazione || 0),
+    fmReal: p.fmReal !== undefined ? p.fmReal : (p.fanta_media || 0),
+    mv: p.mv !== undefined ? p.mv : (p.media_voto || 0),
+    pgv: p.pgv || 0,
+    score: p.score !== undefined ? p.score : (p.fmIndicativa || 0),
+    rigorista: !!p.rigorista,
+  }));
+  const ratings = computeTeamRatings(players);
+  const alerted = new Set(players.filter(p => infermeriaDi(p.name)).map(p => p.name));
+  const titSig = {};
+  players.forEach(p => {
+    const prob = probabiliDi(p.name);
+    if (!prob) return;
+    titSig[p.name] = { status: prob.perc >= 70 ? 'in' : prob.perc >= 40 ? 'doubt' : 'out', perc: prob.perc, source: 'Probabili Fantacalcio.it · ' + prob.perc + '%' };
+  });
+  const previsioni = {};
+  players.forEach(p => {
+    const r = oraclePredictPlayer(p, ratings, alerted, titSig);
+    if (!r || !isFinite(r.expected)) return;
+    // tit: % titolarita delle probabili al momento della foto (null se
+    // assente). Serve alla misura per contare i titolari previsti che
+    // poi non hanno giocato: dai voti da soli quell'errore non si vede.
+    const tit = titSig[p.name] ? titSig[p.name].perc : null;
+    // parts: i contributi separati (base, forma, avversario, ...) con cui
+    // la misura del martedi dice QUALE fattore sbaglia. Prima foto con le
+    // componenti: G8 (23/10/2026); G6 e G7 non le hanno.
+    // pv: probabilita di prendere voto stimata alla foto (dal 27/10): la
+    // misura la confronta con chi ha davvero preso voto (calibrazione).
+    previsioni[rosterNormalizeName(p.name)] = { exp: r.expected, conf: r.confidence, tit, role: p.role, team: p.team, name: p.name, parts: compattaParts(r.parts), pv: r.pVoto };
+  });
+  return previsioni;
+}
+
 async function congelaPrevisioniGiornata() {
   const box = document.getElementById('misuraOracleBox');
   const feedback = msg => { if (box) box.innerHTML = '<div style="font-size:12px;color:var(--muted)">' + msg + '</div>'; };
@@ -16730,39 +16771,7 @@ async function congelaPrevisioniGiornata() {
     }
     const grezzi = (adminState.activeListinoFull && adminState.activeListinoFull.players) || [];
     if (grezzi.length < 100) { feedback('❌ Listone attivo non in memoria: apri prima la scheda LISTONE.'); return; }
-    // listone cloud → forma-giocatore che il motore capisce (dialetto campi)
-    const players = grezzi.filter(p => p && p.name && p.role).map(p => ({
-      name: p.name, team: p.team || '', role: p.role,
-      quotation: p.quotation !== undefined ? p.quotation : (p.quotazione || 0),
-      fmReal: p.fmReal !== undefined ? p.fmReal : (p.fanta_media || 0),
-      mv: p.mv !== undefined ? p.mv : (p.media_voto || 0),
-      pgv: p.pgv || 0,
-      score: p.score !== undefined ? p.score : (p.fmIndicativa || 0),
-      rigorista: !!p.rigorista,
-    }));
-    const ratings = computeTeamRatings(players);
-    const alerted = new Set(players.filter(p => infermeriaDi(p.name)).map(p => p.name));
-    const titSig = {};
-    players.forEach(p => {
-      const prob = probabiliDi(p.name);
-      if (!prob) return;
-      titSig[p.name] = { status: prob.perc >= 70 ? 'in' : prob.perc >= 40 ? 'doubt' : 'out', perc: prob.perc, source: 'Probabili Fantacalcio.it · ' + prob.perc + '%' };
-    });
-    const previsioni = {};
-    players.forEach(p => {
-      const r = oraclePredictPlayer(p, ratings, alerted, titSig);
-      if (!r || !isFinite(r.expected)) return;
-      // tit: % titolarita delle probabili al momento della foto (null se
-      // assente). Serve alla misura per contare i titolari previsti che
-      // poi non hanno giocato: dai voti da soli quell'errore non si vede.
-      const tit = titSig[p.name] ? titSig[p.name].perc : null;
-      // parts: i contributi separati (base, forma, avversario, ...) con cui
-      // la misura del martedi dice QUALE fattore sbaglia. Prima foto con le
-      // componenti: G8 (23/10/2026); G6 e G7 non le hanno.
-      // pv: probabilita di prendere voto stimata alla foto (dal 27/10): la
-      // misura la confronta con chi ha davvero preso voto (calibrazione).
-      previsioni[rosterNormalizeName(p.name)] = { exp: r.expected, conf: r.confidence, tit, role: p.role, team: p.team, name: p.name, parts: compattaParts(r.parts), pv: r.pVoto };
-    });
+    const previsioni = fotoPrevisioniDaListone(grezzi);
     const count = Object.keys(previsioni).length;
     if (count < 100) { feedback('❌ Solo ' + count + ' previsioni calcolate: qualcosa non torna, non salvo.'); return; }
     const client = await ensureSupabaseReady();
