@@ -31,6 +31,10 @@
   "functions": {
     "api/service-mail.js": {
       "maxDuration": 60
+    },
+    "api/congela-previsioni.js": {
+      "maxDuration": 60,
+      "includeFiles": "{app.html,assets/league-rules.js}"
     }
   }
 }
