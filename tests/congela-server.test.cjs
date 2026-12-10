@@ -120,7 +120,7 @@ async function chiama(body, { primo, esistente, auth = 'Bearer segreto', senzaPr
   try {
     const { default: handler } = await import(path.join(__dirname, '..', 'api', 'congela-previsioni.js'));
     const res = { code: 0, out: null, status(c) { this.code = c; return this; }, json(o) { this.out = o; return this; } };
-    await handler({ method: 'POST', headers: { authorization: auth }, body }, res);
+    await handler({ method: body === 'GET' ? 'GET' : 'POST', headers: { authorization: auth }, body }, res);
     return { code: res.code, out: res.out, stato };
   } finally { globalThis.fetch = vecchia; }
 }
@@ -188,4 +188,12 @@ test('Endpoint: entroMinuti evita la foto con troppo anticipo', async () => {
   assert.equal(r.stato.scritta, undefined);
   const r2 = await chiama({ entroMinuti: 360 }, { primo: Date.now() + 5 * 3600000 });
   assert.equal(r2.out.salvata, true);
+});
+
+test('Endpoint: GET e solo un controllo di salute, senza rete e senza scritture', async () => {
+  const r = await chiama('GET', { primo: Date.now() + 3600000 });
+  assert.equal(r.code, 200);
+  assert.equal(r.out.motore, true);
+  assert.equal(r.out.chiave, true);
+  assert.equal(r.stato.scritta, undefined);
 });

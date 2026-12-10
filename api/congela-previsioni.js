@@ -61,7 +61,20 @@ async function leggi(path) {
 }
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') { res.status(405).json({ error: 'solo POST' }); return; }
+  // GET: controllo di salute senza chiave. Prepara il motore (legge app.html
+  // e compila le funzioni) ma non scarica niente e non tocca il database.
+  if (req.method === 'GET') {
+    try {
+      const c = creaMotore({ fetch: async () => { throw new Error('rete spenta nel controllo'); } });
+      res.status(200).json({ ok: true, motore: typeof c.fotoPrevisioniDaListone === 'function',
+        chiave: !!String(process.env.CONGELA_KEY || process.env.CONSIGLI_IMPORT_KEY || '').trim(),
+        supabase: !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: String(e && e.message || e).slice(0, 200) });
+    }
+    return;
+  }
+  if (req.method !== 'POST') { res.status(405).json({ error: 'solo POST o GET' }); return; }
 
   const attesa = String(process.env.CONGELA_KEY || process.env.CONSIGLI_IMPORT_KEY || '').trim();
   if (!attesa) { res.status(503).json({ error: 'chiave non configurata (CONGELA_KEY o CONSIGLI_IMPORT_KEY)' }); return; }
