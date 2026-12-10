@@ -41,6 +41,9 @@
 // e li import.meta non esiste).
 import motore from '../lib/motore-server.cjs';
 const { creaMotore, preparaGiornata } = motore;
+// linkedom si carica come modulo ES: il require() della sua versione CommonJS
+// fallisce sul Node di Vercel (una sua dipendenza e solo ES).
+async function domParser() { return (await import('linkedom')).DOMParser; }
 
 function db(path, opts = {}) {
   const url = `${process.env.SUPABASE_URL}/rest/v1/${path}`;
@@ -67,7 +70,7 @@ export default async function handler(req, res) {
   // e compila le funzioni) ma non scarica niente e non tocca il database.
   if (req.method === 'GET') {
     try {
-      const c = creaMotore({ fetch: async () => { throw new Error('rete spenta nel controllo'); } });
+      const c = creaMotore({ DOMParser: await domParser(), fetch: async () => { throw new Error('rete spenta nel controllo'); } });
       res.status(200).json({ ok: true, motore: typeof c.fotoPrevisioniDaListone === 'function',
         chiave: !!String(process.env.CONGELA_KEY || process.env.CONSIGLI_IMPORT_KEY || '').trim(),
         supabase: !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) });
@@ -106,7 +109,7 @@ export default async function handler(req, res) {
     if (grezzi.length < 100) { res.status(409).json({ error: 'listone attivo assente o troppo corto (' + grezzi.length + ')' }); return; }
     if (!matches.length) { res.status(409).json({ error: 'calendario attivo assente' }); return; }
 
-    const c = creaMotore();
+    const c = creaMotore({ DOMParser: await domParser() });
     const info = await preparaGiornata(c, { calendario: matches, voti, consigli });
     const minuti = info.primoCalcio ? Math.round((info.primoCalcio.ts - Date.now()) / 60000) : null;
     const base = { giornata: info.giornata, primoCalcio: info.primoCalcio, minutiAlCalcio: minuti,
