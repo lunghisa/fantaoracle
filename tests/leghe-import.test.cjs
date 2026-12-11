@@ -77,6 +77,9 @@ test('Il lettore basta a se stesso: nessun riferimento all\'app, e su una pagina
   c.lettoreLeghe('https://fantaoracle.ch');await new Promise(r=>setTimeout(r,20));
   assert.equal(avvisi.length,1);assert.match(avvisi[0],/apri prima la tua lega/);
   c.location={pathname:'/fagioli-per-tutti/view/rosters',hostname:'esempio.it'};c.lettoreLeghe('x');await new Promise(r=>setTimeout(r,20));assert.equal(avvisi.length,2);
+  // premuto fuori dalla pagina Rose (dashboard della competizione): porta alle Rose e si ferma
+  c.location={pathname:'/fagioli-per-tutti/view/competition/551167/dashboard',hostname:'leghe.fantacalcio.it'};c.lettoreLeghe('x');await new Promise(r=>setTimeout(r,20));
+  assert.equal(avvisi.length,3);assert.match(avvisi[2],/pagina Rose/);assert.equal(c.location.href,'/fagioli-per-tutti/view/rosters');
   // il segnalibro e codice valido e porta l'origine dell'app
   const c2={location:{origin:'https://fantaoracle.ch'},encodeURIComponent,JSON};vm.createContext(c2);vm.runInContext(src+'\n'+fn('segnalibroLettoreLeghe'),c2);
   const href=c2.segnalibroLettoreLeghe();assert.ok(href.startsWith('javascript:'));
