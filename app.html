@@ -38,7 +38,8 @@
 <!-- Font ospitati sul nostro dominio (prima da Google Fonts): nessuna richiesta a Google. -->
 <link href="/fonts/fonts.css" rel="stylesheet">
 <!-- SheetJS per parsing Excel reale (.xlsx/.xls) -->
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<!-- SheetJS 0.20.3 dal nostro dominio (audit 11/12/2026: la 0.18.5 di npm ha CVE-2023-30533 e CVE-2024-22363). defer: serve solo quando si carica un file. -->
+<script defer src="/assets/vendor/xlsx-0.20.3.full.min.js"></script>
 <!-- Supabase JS SDK (auth + DB) -->
 <!-- Versione PINNATA: con "@2" nudo il CDN puo servire major-minor diverse
      a utenti diversi, e un cambio di default (es. flusso PKCE) romperebbe
