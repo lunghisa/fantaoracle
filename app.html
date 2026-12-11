@@ -25,16 +25,18 @@
 <meta name="twitter:description" content="Il copilota intelligente del fantacalcio. Importa la lega, ottieni la formazione, segui le news della tua rosa.">
 
 <!-- Favicon: sfera di cristallo SVG inline -->
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3CradialGradient id='g' cx='35%25' cy='35%25'%3E%3Cstop offset='0%25' stop-color='%23c8f5ff'/%3E%3Cstop offset='40%25' stop-color='%2300e5ff'/%3E%3Cstop offset='100%25' stop-color='%231a0d3d'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='50' cy='50' r='42' fill='url(%23g)' stroke='%23f5c542' stroke-width='3'/%3E%3Ccircle cx='38' cy='38' r='8' fill='%23ffffff' opacity='0.6'/%3E%3C/svg%3E">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
 <!-- PWA: installabile su Android/iOS e base per l'app TWA -->
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <!-- iOS legacy: i Safari meno recenti ignorano il manifest per "Aggiungi
      alla schermata Home"; questi meta danno comunque schermo pieno. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="FantaOracle">
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- Font ospitati sul nostro dominio (prima da Google Fonts): nessuna richiesta a Google. -->
+<link href="/fonts/fonts.css" rel="stylesheet">
 <!-- SheetJS per parsing Excel reale (.xlsx/.xls) -->
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <!-- Supabase JS SDK (auth + DB) -->
@@ -838,6 +840,7 @@
     display: none;
   }
   .auth-error.show { display: block; }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
   .auth-success {
     background: rgba(29,185,84,0.08);
     border: 1px solid rgba(29,185,84,0.25);
@@ -3974,8 +3977,8 @@ body::before { opacity:.2; }
       <button class="auth-tab" id="authTabSignup" onclick="switchAuthTab('signup')">REGISTRATI</button>
     </div>
 
-    <div class="auth-error" id="authError"></div>
-    <div class="auth-success" id="authSuccess"></div>
+    <div class="auth-error" id="authError" role="alert" aria-live="assertive"></div>
+    <div class="auth-success" id="authSuccess" role="status" aria-live="polite"></div>
 
     <!-- Login con Google (sopra tutto, è la prima opzione) -->
     <button class="auth-google" id="authGoogleBtn" onclick="signInWithGoogle()">
@@ -3991,12 +3994,12 @@ body::before { opacity:.2; }
     <div class="auth-divider"><span>oppure con email</span></div>
     <div id="authFormLogin">
       <div class="auth-field">
-        <label class="auth-label">Email</label>
-        <input class="auth-input" type="email" id="loginEmail" placeholder="tua@email.it" autocomplete="email" inputmode="email">
+        <label class="auth-label" for="loginEmail">Email</label>
+        <input class="auth-input" type="email" id="loginEmail" placeholder="tua@email.it" autocomplete="email" inputmode="email" required aria-describedby="authError">
       </div>
       <div class="auth-field">
-        <label class="auth-label">Password</label>
-        <input class="auth-input" type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password">
+        <label class="auth-label" for="loginPassword">Password</label>
+        <input class="auth-input" type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password" required aria-describedby="authError">
       </div>
       <button class="auth-submit" id="loginSubmit" onclick="doLogin()">ACCEDI →</button>
       <button class="auth-secondary" onclick="doForgotPassword()">Password dimenticata?</button>
@@ -4005,16 +4008,16 @@ body::before { opacity:.2; }
     <!-- SIGNUP FORM -->
     <div id="authFormSignup" style="display:none">
       <div class="auth-field">
-        <label class="auth-label">Nome utente</label>
-        <input class="auth-input" type="text" id="signupName" placeholder="es. Marco" autocomplete="username" maxlength="40">
+        <label class="auth-label" for="signupName">Nome utente</label>
+        <input class="auth-input" type="text" id="signupName" placeholder="es. Marco" autocomplete="username" maxlength="40" required aria-describedby="authError">
       </div>
       <div class="auth-field">
-        <label class="auth-label">Email</label>
-        <input class="auth-input" type="email" id="signupEmail" placeholder="tua@email.it" autocomplete="email" inputmode="email">
+        <label class="auth-label" for="signupEmail">Email</label>
+        <input class="auth-input" type="email" id="signupEmail" placeholder="tua@email.it" autocomplete="email" inputmode="email" required aria-describedby="authError">
       </div>
       <div class="auth-field">
-        <label class="auth-label">Password (min 6 caratteri)</label>
-        <input class="auth-input" type="password" id="signupPassword" placeholder="••••••••" autocomplete="new-password">
+        <label class="auth-label" for="signupPassword">Password (min 6 caratteri)</label>
+        <input class="auth-input" type="password" id="signupPassword" placeholder="••••••••" autocomplete="new-password" required minlength="6" aria-describedby="authError">
       </div>
       <button class="auth-submit" id="signupSubmit" onclick="doSignup()">CREA ACCOUNT →</button>
     </div>
@@ -4172,6 +4175,7 @@ body::before { opacity:.2; }
 </div>
 
 <div id="app">
+  <h1 class="sr-only">FantaOracle</h1>
   <nav>
     <div style="display:flex;align-items:center;gap:14px;min-width:0;flex-shrink:1">
       <div class="nav-logo">FantaOracle</div>
@@ -4431,7 +4435,7 @@ body::before { opacity:.2; }
       <div>
         <div class="pro-eyebrow"><span class="pro-live"></span> FANTAORACLE <span class="pro-divider">/</span> CLASSIC</div>
         <h2>La tua <span>formazione.</span></h2>
-        <p>Giornata <strong id="oracleGiornata">—</strong> <span class="pro-divider">/</span> Ogni scelta conta.</p>
+        <p>Giornata <strong id="oracleGiornata">non ancora disponibile</strong> <span class="pro-divider">/</span> Ogni scelta conta.</p>
         <div id="oracleCalcolato" style="display:none;margin-top:6px;font-family:'DM Mono',monospace;font-size:11px;color:var(--muted)"></div>
         <div id="oracleDeadline" style="display:none;margin-top:8px;font-size:13px;font-weight:600"></div>
       </div>
@@ -8632,7 +8636,8 @@ function renderOracleGiornata() {
     const g = calendario.giornate[idxOra];
     if (g) { el.textContent = g.num; return; }
   }
-  el.textContent = '—';
+  // Senza calendario (es. ospite senza lega) niente trattino segnaposto.
+  el.textContent = 'non ancora disponibile';
 }
 
 function renderOracleHeroStats() {
@@ -10728,7 +10733,20 @@ function showAuthSuccess(msg) {
 function clearAuthFeedback() {
   document.getElementById('authError').classList.remove('show');
   document.getElementById('authSuccess').classList.remove('show');
-  document.querySelectorAll('.auth-input').forEach(i => i.classList.remove('error'));
+  document.querySelectorAll('.auth-input').forEach(i => { i.classList.remove('error'); i.removeAttribute('aria-invalid'); });
+}
+// Segna i campi sbagliati (bordo rosso + aria-invalid), porta il focus sul
+// primo e rende visibile il messaggio d'errore, che sta in cima alla scheda:
+// su telefono, dopo aver premuto il pulsante in fondo, poteva restare fuori vista.
+function segnaCampiErrati(ids) {
+  ids.forEach(id => { const el = document.getElementById(id); if (el) { el.classList.add('error'); el.setAttribute('aria-invalid', 'true'); } });
+  const primo = ids.length ? document.getElementById(ids[0]) : null;
+  if (primo) { try { primo.focus({ preventScroll: true }); } catch (e) { primo.focus(); } }
+  const box = document.getElementById('authError');
+  if (box && box.scrollIntoView) { try { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
+}
+function emailValida(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
 }
 function setAuthLoading(btnId, loading, originalText) {
   const btn = document.getElementById(btnId);
@@ -11112,9 +11130,13 @@ async function doLogin() {
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPassword').value;
   if (!email || !password) {
-    showAuthError('Inserisci email e password.');
-    if (!email) document.getElementById('loginEmail').classList.add('error');
-    if (!password) document.getElementById('loginPassword').classList.add('error');
+    showAuthError(!email && !password ? 'Inserisci email e password.' : (!email ? 'Inserisci la tua email.' : 'Inserisci la password.'));
+    segnaCampiErrati([!email && 'loginEmail', !password && 'loginPassword'].filter(Boolean));
+    return;
+  }
+  if (!emailValida(email)) {
+    showAuthError('Inserisci un indirizzo email valido (es. nome@esempio.it).');
+    segnaCampiErrati(['loginEmail']);
     return;
   }
   setAuthLoading('loginSubmit', true);
@@ -11128,6 +11150,7 @@ async function doLogin() {
     const { data, error } = await client.auth.signInWithPassword({ email, password });
     if (error) {
       showAuthError(translateAuthError(error.message));
+      segnaCampiErrati([]);
       setAuthLoading('loginSubmit', false, 'ACCEDI →');
       return;
     }
@@ -11148,16 +11171,18 @@ async function doSignup() {
   const name = document.getElementById('signupName').value.trim();
   const email = document.getElementById('signupEmail').value.trim();
   const password = document.getElementById('signupPassword').value;
-  if (!name || !email || !password) {
-    showAuthError('Compila tutti i campi.');
-    if (!name) document.getElementById('signupName').classList.add('error');
-    if (!email) document.getElementById('signupEmail').classList.add('error');
-    if (!password) document.getElementById('signupPassword').classList.add('error');
-    return;
-  }
-  if (password.length < 6) {
-    showAuthError('La password deve avere almeno 6 caratteri.');
-    document.getElementById('signupPassword').classList.add('error');
+  // Raccoglie TUTTI i problemi in una volta, cosi chi sbaglia due campi
+  // non scopre il secondo solo dopo aver corretto il primo.
+  const problemi = [], campi = [];
+  if (!name) { problemi.push('scegli un nome utente'); campi.push('signupName'); }
+  if (!email) { problemi.push('inserisci la tua email'); campi.push('signupEmail'); }
+  else if (!emailValida(email)) { problemi.push('l\'email non è valida (es. nome@esempio.it)'); campi.push('signupEmail'); }
+  if (!password) { problemi.push('scegli una password'); campi.push('signupPassword'); }
+  else if (password.length < 6) { problemi.push('la password deve avere almeno 6 caratteri'); campi.push('signupPassword'); }
+  if (problemi.length) {
+    const t = problemi.join('; ');
+    showAuthError(t.charAt(0).toUpperCase() + t.slice(1) + '.');
+    segnaCampiErrati(campi);
     return;
   }
   setAuthLoading('signupSubmit', true);
@@ -11174,6 +11199,7 @@ async function doSignup() {
     });
     if (error) {
       showAuthError(translateAuthError(error.message));
+      segnaCampiErrati([]);
       setAuthLoading('signupSubmit', false, 'CREA ACCOUNT →');
       return;
     }
