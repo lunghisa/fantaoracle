@@ -840,6 +840,8 @@
     display: none;
   }
   .auth-error.show { display: block; }
+  .auth-field-error { display:none; color: var(--red); font-size: 12.5px; margin-top: 6px; line-height: 1.4; }
+  .auth-field-error.show { display:block; }
   .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
   .auth-success {
     background: rgba(29,185,84,0.08);
@@ -3992,35 +3994,40 @@ body::before { opacity:.2; }
     </button>
 
     <div class="auth-divider"><span>oppure con email</span></div>
-    <div id="authFormLogin">
+    <form id="authFormLogin" novalidate onsubmit="event.preventDefault();doLogin()">
       <div class="auth-field">
         <label class="auth-label" for="loginEmail">Email</label>
-        <input class="auth-input" type="email" id="loginEmail" placeholder="tua@email.it" autocomplete="email" inputmode="email" required aria-describedby="authError">
+        <input class="auth-input" type="email" id="loginEmail" placeholder="tua@email.it" autocomplete="email" inputmode="email" aria-required="true" aria-describedby="loginEmailErr authError">
+        <div class="auth-field-error" id="loginEmailErr"></div>
       </div>
       <div class="auth-field">
         <label class="auth-label" for="loginPassword">Password</label>
-        <input class="auth-input" type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password" required aria-describedby="authError">
+        <input class="auth-input" type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password" aria-required="true" aria-describedby="loginPasswordErr authError">
+        <div class="auth-field-error" id="loginPasswordErr"></div>
       </div>
-      <button class="auth-submit" id="loginSubmit" onclick="doLogin()">ACCEDI →</button>
-      <button class="auth-secondary" onclick="doForgotPassword()">Password dimenticata?</button>
-    </div>
+      <button type="submit" class="auth-submit" id="loginSubmit">ACCEDI →</button>
+      <button type="button" class="auth-secondary" onclick="doForgotPassword()">Password dimenticata?</button>
+    </form>
 
     <!-- SIGNUP FORM -->
-    <div id="authFormSignup" style="display:none">
+    <form id="authFormSignup" style="display:none" novalidate onsubmit="event.preventDefault();doSignup()">
       <div class="auth-field">
         <label class="auth-label" for="signupName">Nome utente</label>
-        <input class="auth-input" type="text" id="signupName" placeholder="es. Marco" autocomplete="username" maxlength="40" required aria-describedby="authError">
+        <input class="auth-input" type="text" id="signupName" placeholder="es. Marco" autocomplete="username" maxlength="40" aria-required="true" aria-describedby="signupNameErr authError">
+        <div class="auth-field-error" id="signupNameErr"></div>
       </div>
       <div class="auth-field">
         <label class="auth-label" for="signupEmail">Email</label>
-        <input class="auth-input" type="email" id="signupEmail" placeholder="tua@email.it" autocomplete="email" inputmode="email" required aria-describedby="authError">
+        <input class="auth-input" type="email" id="signupEmail" placeholder="tua@email.it" autocomplete="email" inputmode="email" aria-required="true" aria-describedby="signupEmailErr authError">
+        <div class="auth-field-error" id="signupEmailErr"></div>
       </div>
       <div class="auth-field">
         <label class="auth-label" for="signupPassword">Password (min 6 caratteri)</label>
-        <input class="auth-input" type="password" id="signupPassword" placeholder="••••••••" autocomplete="new-password" required minlength="6" aria-describedby="authError">
+        <input class="auth-input" type="password" id="signupPassword" placeholder="••••••••" autocomplete="new-password" aria-required="true" aria-describedby="signupPasswordErr authError">
+        <div class="auth-field-error" id="signupPasswordErr"></div>
       </div>
-      <button class="auth-submit" id="signupSubmit" onclick="doSignup()">CREA ACCOUNT →</button>
-    </div>
+      <button type="submit" class="auth-submit" id="signupSubmit">CREA ACCOUNT →</button>
+    </form>
 
     <div class="auth-divider"><span>oppure</span></div>
 
@@ -4222,6 +4229,7 @@ body::before { opacity:.2; }
     <button class="user-menu-item danger" onclick="doLogout()"><svg class="ico"><use href="#ico-logout"/></svg> <span>Esci</span></button>
   </div>
 
+  <main id="contenuto">
   <div class="page active" id="page-dashboard">
     <div id="firstLeagueGuide" style="display:none;padding:20px;margin-bottom:20px;border:1px solid var(--oracle);border-radius:14px;background:var(--surface)">
       <h2 style="margin:0 0 10px">La tua prima formazione, in tre passi</h2>
@@ -5023,6 +5031,7 @@ body::before { opacity:.2; }
     </div>
   </div>
 </div>
+</main>
 </div>
 
 <!-- ROSTER EDITOR (legacy) -->
@@ -10738,6 +10747,12 @@ function clearAuthFeedback() {
   document.getElementById('authError').classList.remove('show');
   document.getElementById('authSuccess').classList.remove('show');
   document.querySelectorAll('.auth-input').forEach(i => { i.classList.remove('error'); i.removeAttribute('aria-invalid'); });
+  document.querySelectorAll('.auth-field-error').forEach(e => { e.textContent = ''; e.classList.remove('show'); });
+}
+// Messaggio sotto il singolo campo (oltre al riepilogo in cima alla scheda).
+function erroreCampo(id, msg) {
+  const box = document.getElementById(id + 'Err');
+  if (box) { box.textContent = msg; box.classList.add('show'); }
 }
 // Segna i campi sbagliati (bordo rosso + aria-invalid), porta il focus sul
 // primo e rende visibile il messaggio d'errore, che sta in cima alla scheda:
@@ -11133,14 +11148,13 @@ async function doLogin() {
   clearAuthFeedback();
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPassword').value;
-  if (!email || !password) {
-    showAuthError(!email && !password ? 'Inserisci email e password.' : (!email ? 'Inserisci la tua email.' : 'Inserisci la password.'));
-    segnaCampiErrati([!email && 'loginEmail', !password && 'loginPassword'].filter(Boolean));
-    return;
-  }
-  if (!emailValida(email)) {
-    showAuthError('Inserisci un indirizzo email valido (es. nome@esempio.it).');
-    segnaCampiErrati(['loginEmail']);
+  const campiL = [];
+  if (!email) { erroreCampo('loginEmail', 'Inserisci la tua email.'); campiL.push('loginEmail'); }
+  else if (!emailValida(email)) { erroreCampo('loginEmail', 'Inserisci un indirizzo email valido (es. nome@esempio.it).'); campiL.push('loginEmail'); }
+  if (!password) { erroreCampo('loginPassword', 'Inserisci la password.'); campiL.push('loginPassword'); }
+  if (campiL.length) {
+    showAuthError(campiL.length > 1 ? 'Controlla i campi evidenziati.' : (campiL[0] === 'loginEmail' ? (email ? 'L\'email non è valida.' : 'Manca l\'email.') : 'Manca la password.'));
+    segnaCampiErrati(campiL);
     return;
   }
   setAuthLoading('loginSubmit', true);
@@ -11178,11 +11192,12 @@ async function doSignup() {
   // Raccoglie TUTTI i problemi in una volta, cosi chi sbaglia due campi
   // non scopre il secondo solo dopo aver corretto il primo.
   const problemi = [], campi = [];
-  if (!name) { problemi.push('scegli un nome utente'); campi.push('signupName'); }
-  if (!email) { problemi.push('inserisci la tua email'); campi.push('signupEmail'); }
-  else if (!emailValida(email)) { problemi.push('l\'email non è valida (es. nome@esempio.it)'); campi.push('signupEmail'); }
-  if (!password) { problemi.push('scegli una password'); campi.push('signupPassword'); }
-  else if (password.length < 6) { problemi.push('la password deve avere almeno 6 caratteri'); campi.push('signupPassword'); }
+  const segna = (id, testo) => { problemi.push(testo); campi.push(id); erroreCampo(id, testo.charAt(0).toUpperCase() + testo.slice(1) + '.'); };
+  if (!name) segna('signupName', 'scegli un nome utente');
+  if (!email) segna('signupEmail', 'inserisci la tua email');
+  else if (!emailValida(email)) segna('signupEmail', 'l\'email non è valida (es. nome@esempio.it)');
+  if (!password) segna('signupPassword', 'scegli una password');
+  else if (password.length < 6) segna('signupPassword', 'la password deve avere almeno 6 caratteri');
   if (problemi.length) {
     const t = problemi.join('; ');
     showAuthError(t.charAt(0).toUpperCase() + t.slice(1) + '.');
@@ -11204,6 +11219,15 @@ async function doSignup() {
     if (error) {
       showAuthError(translateAuthError(error.message));
       segnaCampiErrati([]);
+      setAuthLoading('signupSubmit', false, 'CREA ACCOUNT →');
+      return;
+    }
+    // Con la protezione anti-enumerazione di Supabase un'email gia registrata
+    // non da errore: torna un utente senza identita. Lo diciamo chiaro.
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      showAuthError('Esiste già un account con questa email. Usa "Accedi" oppure "Password dimenticata?".');
+      erroreCampo('signupEmail', 'Questa email è già registrata.');
+      segnaCampiErrati(['signupEmail']);
       setAuthLoading('signupSubmit', false, 'CREA ACCOUNT →');
       return;
     }
@@ -11293,7 +11317,12 @@ function translateAuthError(msg) {
   if (m.includes('unable to validate email')) return 'Email non valida.';
   if (m.includes('rate limit') || m.includes('too many')) return 'Troppi tentativi. Aspetta qualche minuto.';
   if (m.includes('network') || m.includes('failed to fetch')) return 'Problema di rete. Controlla la connessione.';
-  return msg;
+  if (m.includes('signups not allowed') || m.includes('signup is disabled')) return 'Le registrazioni con email sono momentaneamente chiuse. Prova con Google.';
+  if (m.includes('invalid email') || m.includes('email address') && m.includes('invalid')) return 'Email non valida.';
+  if (m.includes('weak') || m.includes('password')) return 'La password non va bene: scegline una più lunga o meno comune.';
+  // Messaggio non previsto: niente inglese a schermo, il dettaglio va in console.
+  try { console.warn('[FantaOracle] errore auth:', msg); } catch (e) {}
+  return 'Non è stato possibile completare l\'operazione. Riprova tra poco.';
 }
 
 // ============================================================
