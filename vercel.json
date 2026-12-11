@@ -26,6 +26,16 @@
       "source": "/demo.html",
       "destination": "/app?signup=1",
       "permanent": false
+    },
+    {
+      "source": "/index.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/app.html",
+      "destination": "/app",
+      "permanent": true
     }
   ],
   "functions": {

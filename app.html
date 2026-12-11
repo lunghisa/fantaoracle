@@ -18,11 +18,16 @@
 <meta property="og:site_name" content="FantaOracle">
 <meta property="og:locale" content="it_IT">
 <meta property="og:url" content="https://fantaoracle.ch/app">
+<meta property="og:image" content="https://fantaoracle.ch/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="FantaOracle: la sfera di cristallo con il pallone e il motto Schiera... tu vinci!">
 
 <!-- Twitter Card -->
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="FantaOracle · Schiera. Tu vinci.">
 <meta name="twitter:description" content="Il copilota intelligente del fantacalcio. Importa la lega, ottieni la formazione, segui le news della tua rosa.">
+<meta name="twitter:image" content="https://fantaoracle.ch/og-image.jpg">
 
 <!-- Favicon: sfera di cristallo SVG inline -->
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -695,6 +700,14 @@
     animation: authFadeIn 0.35s ease;
   }
   .auth-modal.show { display: flex; }
+  .auth-card { position: relative; }
+  .auth-close {
+    position: absolute; top: 10px; right: 10px;
+    width: 44px; height: 44px; border-radius: 50%;
+    background: transparent; border: 1px solid transparent;
+    color: var(--muted, #a99bc4); font-size: 18px; cursor: pointer;
+  }
+  .auth-close:hover, .auth-close:focus-visible { color: var(--text, #fff); border-color: rgba(201,162,255,0.4); }
   @keyframes authFadeIn { from { opacity: 0; } to { opacity: 1; } }
   .auth-card {
     width: 100%;
@@ -3969,9 +3982,10 @@ body::before { opacity:.2; }
 </div>
 
 <!-- AUTH MODAL: Login / Signup -->
-<div class="auth-modal" id="authModal">
+<div class="auth-modal" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authDialogTitle">
   <div class="auth-card">
-    <div class="auth-logo">FantaOracle</div>
+    <button type="button" class="auth-close" onclick="closeAuthModal()" aria-label="Chiudi e torna indietro">✕</button>
+    <div class="auth-logo" id="authDialogTitle">FantaOracle</div>
     <div class="auth-subtitle">ACCEDI ALL'ORACOLO</div>
 
     <div class="auth-tabs">
@@ -4022,7 +4036,7 @@ body::before { opacity:.2; }
         <div class="auth-field-error" id="signupEmailErr"></div>
       </div>
       <div class="auth-field">
-        <label class="auth-label" for="signupPassword">Password (min 6 caratteri)</label>
+        <label class="auth-label" for="signupPassword">Password (min 8 caratteri)</label>
         <input class="auth-input" type="password" id="signupPassword" placeholder="••••••••" autocomplete="new-password" aria-required="true" aria-describedby="signupPasswordErr authError">
         <div class="auth-field-error" id="signupPasswordErr"></div>
       </div>
@@ -4182,8 +4196,8 @@ body::before { opacity:.2; }
 </div>
 
 <div id="app">
-  <h1 class="sr-only">FantaOracle</h1>
-  <nav>
+  <nav aria-label="Principale">
+    <h1 class="sr-only">FantaOracle</h1>
     <div style="display:flex;align-items:center;gap:14px;min-width:0;flex-shrink:1">
       <div class="nav-logo">FantaOracle</div>
       <div class="league-switcher" id="leagueSwitcherWrap">
@@ -4206,7 +4220,7 @@ body::before { opacity:.2; }
   </nav>
 
   <!-- Context bar: titolo pagina + giornata + rosa + sync -->
-  <div class="page-title-bar">
+  <div class="page-title-bar" role="region" aria-label="Pagina corrente">
     <span class="page-title" id="pageTitle">Dashboard</span>
     <div class="ctx-items">
       <span class="ctx-item" id="ctxGiornata" style="display:none"></span>
@@ -4368,7 +4382,7 @@ body::before { opacity:.2; }
         <div class="card-title" style="margin-bottom:0">📰 ULTIME NEWS FANTACALCIO</div>
         <div style="display:flex;align-items:center;gap:8px">
           <span id="dashNewsStatus" style="font-size:11px;font-family:'DM Mono',monospace;color:var(--muted);letter-spacing:1px">CARICAMENTO...</span>
-          <button onclick="showPage('news', document.querySelector('[onclick*=\"news\"]'))" style="font-size:11px;color:var(--oracle);background:none;border:none;cursor:pointer;font-weight:600">VEDI TUTTE →</button>
+          <button onclick="showPage('news', document.querySelector('[onclick*=\"news\"]'))" style="font-size:11px;color:var(--oracle);background:none;border:none;cursor:pointer;font-weight:600;min-height:44px;min-width:44px;padding:0 10px;margin:-12px -10px">VEDI TUTTE →</button>
         </div>
       </div>
       <div class="news-mini-list" id="dashNewsList">
@@ -8649,7 +8663,20 @@ function renderOracleGiornata() {
     const g = calendario.giornate[idxOra];
     if (g) { el.textContent = g.num; return; }
   }
-  // Senza calendario (es. ospite senza lega) niente trattino segnaposto.
+  // Senza calendario della lega (es. ospite): si usa il calendario reale
+  // di Serie A letto da Fantacalcio.it, che dà anche la riga della deadline.
+  // Prima giornata non ancora finita (3 ore di margine dopo l'ultimo match).
+  try {
+    const gg = (calendarioRealeState && calendarioRealeState.giornate) || {};
+    const ora = Date.now();
+    const nums = Object.keys(gg).map(n => parseInt(n, 10)).filter(n => n > 0).sort((x, y) => x - y);
+    for (const n of nums) {
+      const g = gg[n];
+      const fine = (g && (g.ultimo || g.primo)) || 0;
+      if (fine && fine + 3 * 3600000 >= ora) { el.textContent = String(n) + 'ª di Serie A'; return; }
+    }
+  } catch (e) {}
+  // Nessun dato: niente trattino segnaposto.
   el.textContent = 'non ancora disponibile';
 }
 
@@ -9701,12 +9728,12 @@ const NEWS_FEEDS = [
   // ancora di guardare le altre.
   // 'rank' decide l'ordine di lettura: 0 = in cima. SOS Fanta prima di
   // tutto, poi FantaMaster, poi le generaliste.
-  { name: 'FantaMaster',   url: 'https://www.fantamaster.it/feed/',                              color: '#e74c3c', quota: 20, priority: true, rank: 1 },
-  { name: 'SOS Fanta',     url: 'https://www.sosfanta.com/feed/',                                color: '#0073e6', quota: 20, priority: true, rank: 0 },
+  { name: 'FantaMaster',   url: 'https://www.fantamaster.it/feed/',                              color: '#ff6b5e', quota: 20, priority: true, rank: 1 },
+  { name: 'SOS Fanta',     url: 'https://www.sosfanta.com/feed/',                                color: '#4d9cff', quota: 20, priority: true, rank: 0 },
   // Generaliste — contorno. Quote dimezzate il 16/8 su richiesta: portavano
   // troppo calciomercato. Insieme non superano 18 posti sui 50 finali, quindi
   // almeno due terzi della lista resta fantacalcistico.
-  { name: 'Gazzetta',      url: 'https://www.gazzetta.it/rss/calcio.xml',                        color: '#e6007e', quota: 4, rank: 2 },
+  { name: 'Gazzetta',      url: 'https://www.gazzetta.it/rss/calcio.xml',                        color: '#ff4fa8', quota: 4, rank: 2 },
   { name: 'CalcioMercato', url: 'https://www.calciomercato.it/feed/',                            color: '#a86ef5', quota: 4, rank: 2 },
   // TMW rimossa (16 ago 2026): troppa roba generica — mercato estero, Serie B,
   // amichevoli — e poca Serie A utile a schierare.
@@ -9925,11 +9952,11 @@ function getDemoNews() {
   const h = (n) => new Date(Date.now() - n * 3600000);
   return [
     { title: 'Probabili formazioni Serie A 33ª: Lautaro torna titolare', link: '#', date: h(1), description: 'Le scelte per la prossima giornata.', image: null, source: 'Demo · Fantacalcio.it', sourceColor: '#00a651', category: 'formazioni' },
-    { title: 'Infortunio Politano: salta la trasferta', link: '#', date: h(2), description: 'Risentimento muscolare per l\'esterno.', image: null, source: 'Demo · SOS Fanta', sourceColor: '#0073e6', category: 'infortuni' },
-    { title: 'Top e Flop della 33ª: i 5 nomi da schierare', link: '#', date: h(3), description: 'I consigli della redazione.', image: null, source: 'Demo · FantaMaster', sourceColor: '#e74c3c', category: 'consigli' },
+    { title: 'Infortunio Politano: salta la trasferta', link: '#', date: h(2), description: 'Risentimento muscolare per l\'esterno.', image: null, source: 'Demo · SOS Fanta', sourceColor: '#4d9cff', category: 'infortuni' },
+    { title: 'Top e Flop della 33ª: i 5 nomi da schierare', link: '#', date: h(3), description: 'I consigli della redazione.', image: null, source: 'Demo · FantaMaster', sourceColor: '#ff6b5e', category: 'consigli' },
     { title: 'Mercato: il Milan prepara il colpo per gennaio', link: '#', date: h(5), description: 'Rinforzo sulla fascia destra.', image: null, source: 'Demo · FantaGazzetta', sourceColor: '#f39c12', category: 'mercato' },
     { title: 'Barella ai box: 2 settimane di stop', link: '#', date: h(6), description: 'Distorsione alla caviglia.', image: null, source: 'Demo · Fantacalcio.it', sourceColor: '#00a651', category: 'infortuni' },
-    { title: 'Scommesse della giornata', link: '#', date: h(8), description: 'Sleeper picks per chi vuole rischiare.', image: null, source: 'Demo · SOS Fanta', sourceColor: '#0073e6', category: 'consigli' },
+    { title: 'Scommesse della giornata', link: '#', date: h(8), description: 'Sleeper picks per chi vuole rischiare.', image: null, source: 'Demo · SOS Fanta', sourceColor: '#4d9cff', category: 'consigli' },
   ];
 }
 async function loadNews(forceRefresh = false) {
@@ -10714,8 +10741,29 @@ document.addEventListener('click', () => {
 });
 
 // ============ AUTH MODAL ============
+// Accessibilità: la finestra di accesso è un dialogo modale. Esc la chiude,
+// Tab resta dentro la finestra, e alla chiusura il focus torna dove era.
+let _authLastFocus = null;
+function authFocusabili() {
+  const m = document.getElementById('authModal');
+  return [...m.querySelectorAll('button, input, a[href], select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter(el => !el.disabled && el.offsetParent !== null);
+}
+document.addEventListener('keydown', (e) => {
+  const m = document.getElementById('authModal');
+  if (!m || !m.classList.contains('show')) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeAuthModal(); return; }
+  if (e.key !== 'Tab') return;
+  const els = authFocusabili();
+  if (!els.length) return;
+  const primo = els[0], ultimo = els[els.length - 1];
+  if (!m.contains(document.activeElement)) { e.preventDefault(); primo.focus(); return; }
+  if (e.shiftKey && document.activeElement === primo) { e.preventDefault(); ultimo.focus(); }
+  else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primo.focus(); }
+});
 function openAuthModal(ev) {
   if (ev) ev.stopPropagation();
+  _authLastFocus = document.activeElement;
   document.getElementById('authModal').classList.add('show');
   clearAuthFeedback();
   setTimeout(() => { const el = document.getElementById('loginEmail'); if (el) el.focus(); }, 300);
@@ -10723,6 +10771,10 @@ function openAuthModal(ev) {
 function closeAuthModal() {
   document.getElementById('authModal').classList.remove('show');
   clearAuthFeedback();
+  const torna = _authLastFocus; _authLastFocus = null;
+  if (torna && typeof torna.focus === 'function' && document.contains(torna) && torna.offsetParent !== null) {
+    try { torna.focus(); } catch (e) {}
+  }
 }
 function switchAuthTab(tab) {
   clearAuthFeedback();
@@ -11011,8 +11063,8 @@ async function saveProfilePassword() {
     showProfileError('Compila entrambi i campi.');
     return;
   }
-  if (passNew.length < 6) {
-    showProfileError('La password deve avere almeno 6 caratteri.');
+  if (passNew.length < 8) {
+    showProfileError('La password deve avere almeno 8 caratteri.');
     return;
   }
   if (passNew !== passConfirm) {
@@ -11197,7 +11249,7 @@ async function doSignup() {
   if (!email) segna('signupEmail', 'inserisci la tua email');
   else if (!emailValida(email)) segna('signupEmail', 'l\'email non è valida (es. nome@esempio.it)');
   if (!password) segna('signupPassword', 'scegli una password');
-  else if (password.length < 6) segna('signupPassword', 'la password deve avere almeno 6 caratteri');
+  else if (password.length < 8) segna('signupPassword', 'la password deve avere almeno 8 caratteri');
   if (problemi.length) {
     const t = problemi.join('; ');
     showAuthError(t.charAt(0).toUpperCase() + t.slice(1) + '.');
@@ -11313,7 +11365,7 @@ function translateAuthError(msg) {
   if (m.includes('invalid login')) return 'Email o password non corrette.';
   if (m.includes('email not confirmed')) return 'Conferma prima la tua email cliccando sul link che ti abbiamo inviato.';
   if (m.includes('user already registered') || m.includes('already exists')) return 'Esiste già un account con questa email. Prova a fare login.';
-  if (m.includes('password should be at least')) return 'La password deve avere almeno 6 caratteri.';
+  if (m.includes('password should be at least')) return 'La password deve avere almeno 8 caratteri.';
   if (m.includes('unable to validate email')) return 'Email non valida.';
   if (m.includes('rate limit') || m.includes('too many')) return 'Troppi tentativi. Aspetta qualche minuto.';
   if (m.includes('network') || m.includes('failed to fetch')) return 'Problema di rete. Controlla la connessione.';
@@ -15116,6 +15168,8 @@ async function caricaProbabili(forza) {
 // Nato da un venerdi di anticipo (11/9): meta lega schierava "per domenica"
 // e la deadline era alle 19:45 di quella sera.
 function aggiornaDeadlineOracle() {
+  // stessa fonte (calendario reale): il numero di giornata resta coerente con la deadline
+  try { if (typeof renderOracleGiornata === 'function') renderOracleGiornata(); } catch (e) {}
   const el = document.getElementById('oracleDeadline');
   if (!el) return;
   // priorita al calendario reale (copre 4 giornate), probabili come ripiego
