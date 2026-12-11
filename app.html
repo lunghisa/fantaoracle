@@ -43,7 +43,7 @@
 <!-- Versione PINNATA: con "@2" nudo il CDN puo servire major-minor diverse
      a utenti diversi, e un cambio di default (es. flusso PKCE) romperebbe
      l'OAuth senza che nessuno abbia toccato nulla. -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4"></script>
+<script src="/assets/vendor/supabase-js-2.112.4.js"></script>
 <style>
   :root {
     --bg: #0a0714;
@@ -9718,13 +9718,11 @@ const NEWS_FEEDS = [
   // e altre quattro varianti, nessuna esiste piu).
 ];
 const CORS_PROXIES = [
-  // Proxy affidabile ospitato su Vercel (stesso dominio): nessuna dipendenza
-  // da servizi pubblici instabili. In locale (file://) fallisce e si passa ai fallback.
+  // Solo il nostro proxy su Vercel (stesso dominio). I proxy pubblici di
+  // ripiego (allorigins, corsproxy, codetabs) sono stati tolti con l'audit
+  // dell'11/12/2026: facevano passare le richieste dei visitatori da servizi
+  // sconosciuti. Se /api/feed non risponde, le news restano quelle in cache.
   url => `/api/feed?url=${encodeURIComponent(url)}`,
-  // Fallback pubblici (usati solo se il proxy interno non risponde)
-  url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
-  url => `https://corsproxy.io/?${encodeURIComponent(url)}`,
-  url => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
 ];
 // Le 20 squadre di Serie A, prese dallo stesso calendario che usa l'app:
 // cosi l'anno prossimo basta aggiornare il CSV e questo elenco segue.
@@ -9855,13 +9853,22 @@ function decodeEntities(s) {
     return doc.documentElement.textContent || s;
   } catch (e) { return s; }
 }
-function extractImage(item, descHtml) {
+function extractImageOriginale(item, descHtml) {
   const mt = item.querySelector('thumbnail, content[medium="image"], content[type^="image"]');
   if (mt) { const url = mt.getAttribute('url'); if (url) return url; }
   const enc = item.querySelector('enclosure[type^="image"]');
   if (enc) { const url = enc.getAttribute('url'); if (url) return url; }
   if (descHtml) { const m = descHtml.match(/<img[^>]+src=["']([^"']+)["']/); if (m) return m[1]; }
   return null;
+}
+// Le immagini passano dal nostro dominio (/api/news-img): il visitatore non
+// contatta i server delle testate (privacy, audit 11/12/2026). In locale
+// (file://) non c'e il server: si usa l'indirizzo originale.
+function extractImage(item, descHtml) {
+  const url = extractImageOriginale(item, descHtml);
+  if (!url || !/^https?:\/\//i.test(url)) return null;
+  if (location.protocol === 'file:') return url;
+  return '/api/news-img?u=' + encodeURIComponent(url);
 }
 // Prima le categorie NATIVE del feed, poi le parole chiave. Le fonti
 // fantacalcistiche taggano bene i loro articoli (SOS Fanta: Mercato,
@@ -10551,6 +10558,18 @@ async function loadUserProfile(authUser) {
       || (authUser.user_metadata && authUser.user_metadata.name)
       || authUser.email.split('@')[0];
     const finalUsername = (data && data.username) || fallbackUsername;
+
+    // Account disattivato dall'admin: niente accesso. Supabase Auth lo blocca
+    // gia a login e rinnovo (admin_set_disabled lo sospende); questo copre
+    // la sessione ancora aperta nel browser al momento della disattivazione.
+    if (data && data.disabled) {
+      console.warn('[FantaOracle] account disattivato: esco');
+      try { await supabaseClient.auth.signOut(); } catch (e) {}
+      currentUser = null; currentSession = null;
+      alert('Questo account è stato disattivato. Per informazioni scrivi a support@fantaoracle.ch.');
+      try { location.replace('/app'); } catch (e) {}
+      return;
+    }
     
     // Cambio di account su questo browser: i dati locali del precedente
     // (leghe, rose, prova) non devono migrare nel cloud del nuovo. Con la
