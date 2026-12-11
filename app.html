@@ -4307,7 +4307,7 @@ body::before { opacity:.2; }
           <div class="osf-num">1</div>
           <div class="osf-body">
             <div class="osf-title">Carica la lega</div>
-            <div class="osf-desc">Esporta da Fantacalcio.it il file con le rose della tua lega e caricalo qui sotto.</div>
+            <div class="osf-desc">Esporta da Leghe Fantacalcio il file con le rose della tua lega e caricalo qui sotto.</div>
           </div>
         </div>
         <div class="osf-step">
@@ -4563,7 +4563,7 @@ body::before { opacity:.2; }
         <div class="card fc-embed-card" id="fcEmbedCard">
           <div class="card-title">FANTACALCIO.IT</div>
           <div id="fcEmbedIntro">
-            <div class="fc-embed-intro">Schiera la formazione su Fantacalcio.it leggendo i consigli di FantaOracle a sinistra. <strong>Finestra affiancata</strong> apre la lega in una finestra vera a destra dello schermo (login sempre ok); <strong>Pannello</strong> la incorpora qui dentro (su Safari il login può bloccarsi).</div>
+            <div class="fc-embed-intro">Schiera la formazione su Leghe Fantacalcio leggendo i consigli di FantaOracle a sinistra. <strong>Finestra affiancata</strong> apre la lega in una finestra vera a destra dello schermo (login sempre ok); <strong>Pannello</strong> la incorpora qui dentro (su Safari il login può bloccarsi).</div>
             <button class="fc-embed-open-btn" onclick="openFcWindow()"><svg class="ico"><use href="#ico-field"/></svg> FINESTRA AFFIANCATA</button>
             <button class="fc-embed-open-btn" style="margin-top:8px;background:var(--surface2);border-color:var(--border)" onclick="openFcEmbed()"><svg class="ico"><use href="#ico-news"/></svg> PANNELLO INTEGRATO</button>
           </div>
@@ -4574,7 +4574,7 @@ body::before { opacity:.2; }
               <a href="https://leghe.fantacalcio.it" target="_blank" rel="noopener" title="Apri in una nuova scheda">Nuova scheda ↗</a>
               <button onclick="closeFcEmbed()" title="Chiudi">✕</button>
             </div>
-            <iframe class="fc-embed-frame" id="fcEmbedFrame" title="Fantacalcio.it — la tua lega" referrerpolicy="no-referrer-when-downgrade"></iframe>
+            <iframe class="fc-embed-frame" id="fcEmbedFrame" title="Leghe Fantacalcio — la tua lega" referrerpolicy="no-referrer-when-downgrade"></iframe>
           </div>
         </div>
       </div>
@@ -8122,7 +8122,7 @@ function renderHeadToHead() {
   if (rivals.length === 0) {
     box.innerHTML = '<div style="text-align:center;padding:20px;color:var(--muted);font-size:13px;line-height:1.7">'
       + 'Per la strategia scontro diretto serve un <strong style="color:var(--text)">file di lega con le fantasquadre</strong>.<br>'
-      + 'Carica da Dashboard il file Fantacalcio.it della tua lega (quello con la colonna proprietario), poi torna qui.'
+      + 'Carica da Dashboard il file Leghe Fantacalcio della tua lega (quello con la colonna proprietario), poi torna qui.'
       + '</div>';
     return;
   }
@@ -16132,7 +16132,7 @@ function renderDashLeagues() {
   if (scheda) scheda.style.display = '';
   if (ctaCarica) ctaCarica.style.display = '';
   if (!leagues || leagues.length === 0) {
-    box.innerHTML = '<div class="mng-empty">Nessuna lega ancora. Creane una caricando il file della tua lega Fantacalcio.it.</div>';
+    box.innerHTML = '<div class="mng-empty">Nessuna lega ancora. Creane una caricando il file della tua lega Leghe Fantacalcio.</div>';
     return;
   }
   // Sotto ogni lega, le sue competizioni: sola lettura, servono a vedere cosa
