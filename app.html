@@ -4164,7 +4164,7 @@ body::before { opacity:.2; }
     <div class="mng-plans-row" style="margin-bottom:14px">
       <div class="mng-plan best">
         <div class="mng-plan-name">STAGIONE INTERA</div>
-        <div class="mng-plan-price">9.90 <span>CHF o EUR</span></div>
+        <div class="mng-plan-price">CHF 9.90 <span>in Svizzera</span><br>€ 9.90 <span>nel resto d'Europa</span></div>
         <button class="mng-plan-btn" id="trialGateBuyBtn" onclick="pagamentiAperti() ? avviaPagamento(this) : registerPlanInterest('year')">Ti avviso</button>
       </div>
     </div>
@@ -15863,7 +15863,7 @@ async function avviaPagamento(btnEl) {
 function aggiornaEtichettaPiano() {
   const b = document.getElementById('trialGateBuyBtn');
   if (!b) return;
-  b.textContent = pagamentiAperti() ? 'Abbonati — 9.90' : 'Ti avviso';
+  b.textContent = pagamentiAperti() ? 'Abbonati' : 'Ti avviso';
 }
 
 // ============================================================
@@ -16942,7 +16942,7 @@ function renderPlanBanner() {
   }
   const interest = getLocalPlanInterest();
   const btn = (plan, label) => pagamentiAperti()
-    ? '<button class="mng-plan-btn" onclick="avviaPagamento(this)">Abbonati — 9.90</button>'
+    ? '<button class="mng-plan-btn" onclick="avviaPagamento(this)">Abbonati</button>'
     : (interest && interest.plan === plan
         ? '<button class="mng-plan-btn done" disabled>✓ Sei in lista</button>'
         : '<button class="mng-plan-btn" onclick="registerPlanInterest(\'' + plan + '\')">Ti avviso</button>');
@@ -16950,7 +16950,7 @@ function renderPlanBanner() {
     <div class="mng-plans-row">
       <div class="mng-plan best">
         <div class="mng-plan-name">STAGIONE INTERA</div>
-        <div class="mng-plan-price">9.90 <span>CHF o EUR</span></div>
+        <div class="mng-plan-price">CHF 9.90 <span>in Svizzera</span><br>€ 9.90 <span>nel resto d'Europa</span></div>
         ${btn('year')}
       </div>
     </div>
