@@ -5970,7 +5970,7 @@ function openImportHelpModal() {
     <div style="background:#160f2c;border:1px solid rgba(168,110,245,0.3);border-radius:18px;padding:28px;max-width:520px;width:100%;max-height:85vh;overflow-y:auto;animation:slideUp 0.3s ease">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px">
         <div>
-          <div style="font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:3px;color:var(--oracle)">COME ESPORTARE DA FANTACALCIO.IT</div>
+          <div style="font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:3px;color:var(--oracle)">COME ESPORTARE DA LEGHE FANTACALCIO</div>
           <div style="font-size:13px;color:var(--muted);margin-top:4px">Bastano 30 secondi</div>
         </div>
         <button class="fo-btn fo-btn--neutro" onclick="document.getElementById('importHelpModal').remove()" style="width:32px;flex-shrink:0">✕</button>
@@ -6461,6 +6461,10 @@ function lettoreLeghe(origine) {
     const attendi = ms => new Promise(r => setTimeout(r, ms));
     const alias = location.pathname.split('/')[1];
     if (location.hostname !== 'leghe.fantacalcio.it' || !alias || alias === 'login') { alert('FantaOracle: apri prima la tua lega su leghe.fantacalcio.it, poi premi di nuovo.'); return; }
+    // Le rose si leggono solo dalla pagina Rose. Premuto altrove (es. la
+    // dashboard della competizione, 11/12) trovava schede squadra anche li,
+    // ci cliccava sopra e si fermava a "non riesco a leggere la rosa 1".
+    if (!/\/view\/rosters(\/|$)/.test(location.pathname)) { alert('FantaOracle: le rose si leggono dalla pagina Rose della lega. Ti ci porto adesso: quando è caricata, premi di nuovo il segnalibro.'); location.href = '/' + alias + '/view/rosters'; return; }
     // Ci si muove come farebbe l'utente: con un clic sulle schede. Cambiare
     // l'indirizzo a mano (pushState) a volte lasciava la pagina vuota.
     const carte = () => [...document.querySelectorAll('ui-team-card[data-size="default"] nz-card[data-id]')];
