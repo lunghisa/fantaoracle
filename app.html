@@ -986,12 +986,13 @@
     letter-spacing: 1px;
   }
   @media (max-width: 699px) {
+    .user-menu { top: calc(56px + env(safe-area-inset-top, 0px)); }
     .user-pill-name { display: none; }
     .user-pill { padding: 4px; }
   }
   .user-menu {
     position: fixed;
-    top: 60px; right: 14px;
+    top: calc(60px + env(safe-area-inset-top, 0px)); right: 14px;
     background: #160f2c;
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -1636,11 +1637,15 @@
     border-bottom: 1px solid var(--border);
     padding: 0 24px;
     display: flex; align-items: center; justify-content: space-between;
-    height: 60px;
+    /* iPhone con l'app sulla schermata Home (barra di stato trasparente):
+       l'altezza include la fascia dell'orologio, altrimenti con border-box
+       il padding mangiava la barra e logo + avatar finivano sotto l'ora
+       (12/12/2026, avatar non toccabile = menu account irraggiungibile). */
+    height: calc(60px + env(safe-area-inset-top, 0px));
     padding-top: env(safe-area-inset-top, 0px);
   }
   @media (max-width: 699px) {
-    nav { padding: 0 14px; height: 56px; gap: 8px; }
+    nav { padding: env(safe-area-inset-top, 0px) 14px 0; height: calc(56px + env(safe-area-inset-top, 0px)); gap: 8px; }
     .nav-logo { font-size: 24px !important; letter-spacing: 3px !important; }
     .mode-toggle { padding: 2px; }
     .mode-btn { padding: 5px 9px; font-size: 11px; letter-spacing: 0.3px; }
@@ -1648,7 +1653,7 @@
   /* Page title bar — indica all'utente in che pagina si trova (punto 10 UX) */
   .page-title-bar {
     position: sticky;
-    top: 60px;
+    top: calc(60px + env(safe-area-inset-top, 0px));
     z-index: 99;
     background: rgba(10,7,20,0.85);
     backdrop-filter: blur(8px);
@@ -1683,7 +1688,7 @@
   .ctx-dot.err { background: var(--red); }
   .ctx-dot.sync { background: var(--gold); animation: pulse 1.2s infinite; }
   @media (max-width: 699px) {
-    .page-title-bar { top: 56px; padding: 7px 14px; gap: 10px; }
+    .page-title-bar { top: calc(56px + env(safe-area-inset-top, 0px)); padding: 7px 14px; gap: 10px; }
     .page-title { font-size: 13px; letter-spacing: 2px; }
     .ctx-items { font-size: 11px; gap: 9px; }
   }
