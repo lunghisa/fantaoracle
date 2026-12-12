@@ -101,6 +101,10 @@ function supabaseFinto(stato) {
     if (url.includes('/global_calendar')) return ok([{ matches: calendarioFinto() }]);
     if (url.includes('/global_voti')) return ok(votiFinti);
     if (url.includes('/global_consigli')) return ok([]);
+    if (url.includes('/congela_prossimo')) {
+      if ((init.method || 'GET') === 'POST') { stato.cache = JSON.parse(init.body); return { ok: true, status: 201, text: async () => '' }; }
+      return ok(stato.cache ? [stato.cache] : []);
+    }
     if (url.includes('/global_previsioni')) {
       if ((init.method || 'GET') === 'POST') { stato.scritta = JSON.parse(init.body); return { ok: true, status: 201, text: async () => '' }; }
       const riga = stato.scritta || stato.esistente;
@@ -109,12 +113,13 @@ function supabaseFinto(stato) {
     return null;
   };
 }
-async function chiama(body, { primo, esistente, auth = 'Bearer segreto', senzaProbabili } = {}) {
+async function chiama(body, { primo, esistente, cache, auth = 'Bearer segreto', senzaProbabili } = {}) {
   process.env.CONGELA_KEY = 'segreto';
   process.env.SUPABASE_URL = 'https://finto.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'service';
-  const stato = { esistente };
-  const sb = supabaseFinto(stato), fc = fantacalcioFinto(primo, { senzaProbabili });
+  const stato = { esistente, cache, pagine: 0 };
+  const sb = supabaseFinto(stato), fcVera = fantacalcioFinto(primo, { senzaProbabili });
+  const fc = (u, i) => { stato.pagine++; return fcVera(u, i); };
   const vecchia = globalThis.fetch;
   globalThis.fetch = async (url, init) => (await sb(url, init)) || fc(url, init);
   try {
@@ -196,4 +201,48 @@ test('Endpoint: GET e solo un controllo di salute, senza rete e senza scritture'
   assert.equal(r.out.motore, true);
   assert.equal(r.out.chiave, true);
   assert.equal(r.stato.scritta, undefined);
+});
+
+test('Endpoint: veloce con orario in cache fuori finestra non legge Fantacalcio.it', async () => {
+  const primo = Date.now() + 5 * 3600000;
+  const cache = { id: 1, giornata: 15, primo_calcio: new Date(primo).toISOString(), aggiornato_il: new Date().toISOString() };
+  const r = await chiama({ veloce: true, entroMinuti: 17 }, { primo, cache });
+  assert.equal(r.code, 200);
+  assert.equal(r.out.daCache, true);
+  assert.equal(r.out.presto, true);
+  assert.equal(r.stato.pagine, 0, 'nessuna pagina scaricata');
+  // a partita iniziata: niente da fare, sempre senza scaricare
+  const r2 = await chiama({ veloce: true, entroMinuti: 17 }, { primo: Date.now() - 600000,
+    cache: Object.assign({}, cache, { primo_calcio: new Date(Date.now() - 600000).toISOString() }) });
+  assert.equal(r2.out.iniziata, true);
+  assert.equal(r2.stato.pagine, 0);
+});
+
+test('Endpoint: veloce con cache vecchia o assente legge tutto e aggiorna la cache', async () => {
+  const primo = Date.now() + 5 * 3600000;
+  const vecchia = { id: 1, giornata: 14, primo_calcio: new Date(primo).toISOString(), aggiornato_il: new Date(Date.now() - 4 * 3600000).toISOString() };
+  const r = await chiama({ veloce: true, entroMinuti: 17 }, { primo, cache: vecchia });
+  assert.equal(r.out.presto, true);
+  assert.ok(r.stato.pagine > 0);
+  assert.equal(r.stato.cache.giornata, 15, 'cache aggiornata');
+  const r2 = await chiama({ veloce: true, entroMinuti: 17 }, { primo });
+  assert.equal(r2.stato.cache.giornata, 15, 'cache creata');
+});
+
+test('Endpoint: veloce dentro finestra fa la foto; sostituisce solo una foto fatta prima di -20', async () => {
+  const primo = Date.now() + 15 * 60000;
+  const cache = { id: 1, giornata: 15, primo_calcio: new Date(primo).toISOString(), aggiornato_il: new Date().toISOString() };
+  const corpo = { veloce: true, entroMinuti: 17, sostituisciSePrimaDiMinuti: 20 };
+  const r = await chiama(corpo, { primo, cache });
+  assert.equal(r.out.salvata, true, JSON.stringify(r.out));
+  // foto del mattino (a mano): viene sostituita
+  const mattino = { giornata: 15, frozen_at: new Date(Date.now() - 6 * 3600000).toISOString(), players_count: 500 };
+  const r2 = await chiama(corpo, { primo, cache, esistente: mattino });
+  assert.equal(r2.out.sovrascritta, true);
+  // foto appena fatta a -15: il giro di -10 non la rifa
+  const appena = { giornata: 15, frozen_at: new Date(Date.now() - 5 * 60000).toISOString(), players_count: 120 };
+  const r3 = await chiama(corpo, { primo: Date.now() + 10 * 60000, cache, esistente: appena });
+  assert.equal(r3.code, 409);
+  assert.equal(r3.out.giaCongelata, true);
+  assert.equal(r3.stato.scritta, undefined);
 });

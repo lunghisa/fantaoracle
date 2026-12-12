@@ -12,9 +12,10 @@
 # CONSIGLI_IMPORT_KEY su Vercel). Senza secret il job fallisce, cosi si vede.
 name: Congela previsioni
 
+# Dal 12/12/2026 l'orologio e pg_cron dentro Supabase (congela_orologio.sql):
+# i giri programmati di GitHub sono spenti perche possono partire in ritardo
+# o saltare (G15, 11/12). Resta il bottone "Run workflow" per un lancio a mano.
 on:
-  schedule:
-    - cron: '*/20 8-21 * * *'
   workflow_dispatch:
 
 permissions: {}

@@ -22,6 +22,16 @@
 //                                (sempre e solo prima del primo calcio)
 //   { "giornata": 15 }         → facoltativo: controllo di sicurezza, se la
 //                                giornata corrente calcolata e un'altra si ferma
+//   { "sostituisciSePrimaDiMinuti": 20 } → sostituisce una foto esistente solo
+//                                se e stata fatta piu di 20 minuti prima del
+//                                primo calcio (la foto a -15 vince su una fatta
+//                                prima, ma chi chiama ogni 5 minuti non la
+//                                rifa a -10 e a -5)
+//   { "veloce": true }         → per l'orologio di Supabase che chiama ogni 5
+//                                minuti: se l'orario del primo calcio letto da
+//                                meno di 3 ore dice che siamo fuori finestra,
+//                                risponde subito senza leggere Fantacalcio.it
+//                                (cache nella tabella congela_prossimo)
 //   { "entroMinuti": 180 }     → facoltativo: salva solo se mancano al massimo
 //                                tanti minuti al primo calcio; prima risponde
 //                                { ok, salvata: false, presto: true } e basta.
@@ -95,8 +105,25 @@ export default async function handler(req, res) {
   const sovrascrivi = body.sovrascrivi === true || body.sovrascrivi === 'true';
   const giornataAttesa = body.giornata != null ? parseInt(body.giornata, 10) : null;
   const entroMinuti = body.entroMinuti != null ? Number(body.entroMinuti) : null;
+  const sostituisciPrima = body.sostituisciSePrimaDiMinuti != null ? Number(body.sostituisciSePrimaDiMinuti) : null;
+  const veloce = body.veloce === true || body.veloce === 'true';
 
   try {
+    // Scorciatoia per chi chiama spesso: l'orario del primo calcio letto
+    // l'ultima volta (meno di 3 ore fa) basta a dire che non c'e niente da fare.
+    if (veloce && !prova && entroMinuti != null && isFinite(entroMinuti)) {
+      let cache = null;
+      try { cache = (await leggi('congela_prossimo?id=eq.1&select=giornata,primo_calcio,aggiornato_il'))[0] || null; } catch (e) { cache = null; }
+      if (cache && cache.primo_calcio && cache.aggiornato_il && Date.now() - Date.parse(cache.aggiornato_il) < 3 * 3600000) {
+        const m = Math.round((Date.parse(cache.primo_calcio) - Date.now()) / 60000);
+        if (m > entroMinuti || m < 0) {
+          res.status(200).json({ ok: true, salvata: false, presto: m > entroMinuti, iniziata: m < 0, daCache: true,
+            giornata: cache.giornata, minutiAlCalcio: m });
+          return;
+        }
+      }
+    }
+
     // Dati del cloud: gli stessi che il browser admin ha in memoria.
     const [listini, calendari, voti, consigli] = await Promise.all([
       leggi('global_listino?is_active=eq.true&select=players&order=uploaded_at.desc&limit=1'),
@@ -115,6 +142,15 @@ export default async function handler(req, res) {
     const base = { giornata: info.giornata, primoCalcio: info.primoCalcio, minutiAlCalcio: minuti,
       probabili: info.probabili, infermeria: info.infermeria, consigli: info.consigliGiornata,
       calendarioReale: info.giornateReali };
+
+    // Aggiorna la cache dell'orario (best effort: senza tabella si va avanti).
+    if (info.giornata && info.primoCalcio) {
+      try {
+        await db('congela_prossimo?on_conflict=id', { method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify({ id: 1, giornata: info.giornata, primo_calcio: new Date(info.primoCalcio.ts).toISOString(), aggiornato_il: new Date().toISOString() }) });
+      } catch (e) { /* cache facoltativa */ }
+    }
 
     if (!info.giornata) { res.status(409).json({ ok: false, error: 'giornata corrente non trovata', ...base }); return; }
     if (giornataAttesa && giornataAttesa !== info.giornata) {
@@ -148,7 +184,9 @@ export default async function handler(req, res) {
     if (count < 100) { res.status(422).json({ ok: false, error: 'solo ' + count + ' previsioni calcolate: non salvo', ...base }); return; }
 
     const esiste = await leggi('global_previsioni?giornata=eq.' + info.giornata + '&select=giornata,frozen_at');
-    if (esiste.length && !sovrascrivi) {
+    const vecchiaPrima = esiste.length && sostituisciPrima != null && isFinite(sostituisciPrima) && info.primoCalcio
+      && Date.parse(esiste[0].frozen_at) < info.primoCalcio.ts - sostituisciPrima * 60000;
+    if (esiste.length && !sovrascrivi && !vecchiaPrima) {
       res.status(409).json({ ok: false, giaCongelata: true, frozen_at: esiste[0].frozen_at,
         error: 'G' + info.giornata + ' gia congelata: per sostituirla passa "sovrascrivi": true', ...base });
       return;
