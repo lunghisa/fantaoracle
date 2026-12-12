@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs><radialGradient id="bg" cx="50%" cy="40%" r="75%"><stop offset="0%" stop-color="#2a1650"/><stop offset="60%" stop-color="#140b2a"/><stop offset="100%" stop-color="#0a0714"/></radialGradient>
+<radialGradient id="halo2" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#a86ef5" stop-opacity=".6"/><stop offset="100%" stop-color="#a86ef5" stop-opacity="0"/></radialGradient>
+    <radialGradient id="fo-glass" cx="36%" cy="30%" r="76%">
+      <stop offset="0%" stop-color="#e2ccff" stop-opacity=".92"/>
+      <stop offset="34%" stop-color="#a86ef5" stop-opacity=".62"/>
+      <stop offset="72%" stop-color="#5c2ea3" stop-opacity=".46"/>
+      <stop offset="100%" stop-color="#1b0f36" stop-opacity=".82"/>
+    </radialGradient>
+    <linearGradient id="fo-gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe89a"/>
+      <stop offset="42%" stop-color="#f5c542"/>
+      <stop offset="100%" stop-color="#a3760f"/>
+    </linearGradient>
+    <linearGradient id="fo-gold2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5c542"/>
+      <stop offset="100%" stop-color="#8f6608"/>
+    </linearGradient>
+    <radialGradient id="fo-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#a86ef5" stop-opacity=".55"/>
+      <stop offset="100%" stop-color="#a86ef5" stop-opacity="0"/>
+    </radialGradient>
+
+    
+  </defs><rect width="1024" height="1024" fill="url(#bg)"/><circle cx="512" cy="512" r="420" fill="none" stroke="url(#fo-gold)" stroke-width="18"/>
+<circle cx="512" cy="512" r="392" fill="none" stroke="#f5c542" stroke-opacity=".35" stroke-width="3" stroke-dasharray="2 22" stroke-linecap="round"/>
+<g transform="translate(512 528) scale(3.0) translate(-100 -105)">
+      <ellipse cx="100" cy="96" rx="96" ry="96" fill="url(#fo-halo)"/>
+      <!-- base dorata: piede + stelo -->
+      <ellipse cx="100" cy="181" rx="53" ry="11" fill="url(#fo-gold2)"/>
+      <ellipse cx="100" cy="177" rx="53" ry="11" fill="url(#fo-gold)"/>
+      <path d="M76 150 L69 176 Q100 184 131 176 L124 150 Z" fill="url(#fo-gold2)"/>
+      <!-- sfera di vetro -->
+      <circle cx="100" cy="90" r="70" fill="url(#fo-glass)"/>
+      <circle cx="100" cy="90" r="70" fill="none" stroke="#c9a2ff" stroke-opacity=".45" stroke-width="1.6"/>
+      <!-- pallone da calcio dentro la sfera -->
+      <g transform="translate(100 92)" stroke="#efe9ff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none" opacity=".95">
+        <circle r="34" fill="#170f2e" fill-opacity=".55"/>
+        <path d="M0 -13 L12.4 -4 L7.6 10.5 L-7.6 10.5 L-12.4 -4 Z" fill="#efe9ff" fill-opacity=".9" stroke-width="2"/>
+        <path d="M0 -13 L0 -26"/>
+        <path d="M12.4 -4 L24.7 -8"/>
+        <path d="M7.6 10.5 L15.3 21"/>
+        <path d="M-7.6 10.5 L-15.3 21"/>
+        <path d="M-12.4 -4 L-24.7 -8"/>
+        <path d="M0 -26 L20 -27.5 M0 -26 L-20 -27.5" stroke-width="2.2"/>
+        <path d="M24.7 -8 L32.3 -11 M24.7 -8 L32.3 12" stroke-width="2.2"/>
+        <path d="M15.3 21 L23 30 M15.3 21 L-15.3 21" stroke-width="2.2" stroke-opacity=".55"/>
+        <path d="M-24.7 -8 L-32.3 -11 M-24.7 -8 L-32.3 12" stroke-width="2.2"/>
+        <path d="M-15.3 21 L-23 30" stroke-width="2.2"/>
+      </g>
+      <!-- collare dorato che regge la sfera -->
+      <ellipse cx="100" cy="151" rx="47" ry="12.5" fill="url(#fo-gold)"/>
+      <ellipse cx="100" cy="148" rx="47" ry="12.5" fill="none" stroke="#ffe89a" stroke-opacity=".55" stroke-width="1.2"/>
+      <!-- riflessi vetro -->
+      <ellipse cx="74" cy="60" rx="20" ry="13" fill="#fff" opacity=".34" transform="rotate(-28 74 60)"/>
+      <ellipse cx="126" cy="126" rx="9" ry="5" fill="#fff" opacity=".14" transform="rotate(-24 126 126)"/>
+      <!-- scintille -->
+      <path d="M168 34 l3.2 8.4 8.4 3.2 -8.4 3.2 -3.2 8.4 -3.2 -8.4 -8.4 -3.2 8.4 -3.2 Z" fill="#f5c542" opacity=".85"/>
+      <path d="M28 118 l2.3 6 6 2.3 -6 2.3 -2.3 6 -2.3 -6 -6 -2.3 6 -2.3 Z" fill="#c9a2ff" opacity=".7"/>
+      <path d="M154 146 l1.9 5 5 1.9 -5 1.9 -1.9 5 -1.9 -5 -5 -1.9 5 -1.9 Z" fill="#f5c542" opacity=".55"/>
+    </g><path transform="translate(512 120) scale(2.4)" d="M0 -10 l3.2 6.8 6.8 3.2 -6.8 3.2 -3.2 6.8 -3.2 -6.8 -6.8 -3.2 6.8 -3.2 Z" fill="#f5c542" opacity="1"/><path transform="translate(512 904) scale(1.6)" d="M0 -10 l3.2 6.8 6.8 3.2 -6.8 3.2 -3.2 6.8 -3.2 -6.8 -6.8 -3.2 6.8 -3.2 Z" fill="#f5c542" opacity="0.9"/></svg>
