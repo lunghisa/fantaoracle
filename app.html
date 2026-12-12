@@ -4241,6 +4241,7 @@ body::before { opacity:.2; }
     <button class="user-menu-item" id="userMenuProfileBtn" onclick="openProfileModal()"><svg class="ico"><use href="#ico-user"/></svg> <span>Profilo</span></button>
     <button class="user-menu-item" id="userMenuAdminBtn" style="display:none" onclick="showPage('admin', document.getElementById('tab-admin'))"><svg class="ico"><use href="#ico-gear"/></svg> <span>Admin Panel</span></button>
     <button class="user-menu-item" onclick="alert('Le tue leghe sono sincronizzate automaticamente nel cloud.')"><svg class="ico"><use href="#ico-cloud"/></svg> <span>Sincronizzazione cloud</span></button>
+    <div id="userMenuAccounts"></div>
     <button class="user-menu-item danger" onclick="doLogout()"><svg class="ico"><use href="#ico-logout"/></svg> <span>Esci</span></button>
   </div>
 
@@ -10345,7 +10346,13 @@ function initSupabase() {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
     });
     supabaseClient.auth.onAuthStateChange((event, session) => {
+      // Cambio account rapido in corso: la pagina si ricarica subito dopo,
+      // nessun ramo qui sotto deve partire a meta (profilo, sync, pulizie).
+      if (window._cambioAccountInCorso) return;
       currentSession = session;
+      // Account rapidi: il token di rinnovo ruota a ogni refresh, la copia
+      // salvata va tenuta allineata o al prossimo cambio non vale piu.
+      if (session) { try { aggiornaTokenAccountRapido(session); } catch (e) {} }
       // SIGNED_IN: login appena avvenuto. INITIAL_SESSION: alcune versioni del
       // client consegnano così la sessione dopo il redirect OAuth.
       if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session) {
@@ -10491,7 +10498,11 @@ window.initSupabase = initSupabase;
 // Se invece la sessione c'è, non si tocca niente: pensa autoEnterOnLoad a
 // portarlo dentro, e il parametro viene semplicemente ignorato.
 (function signupIntentFromLanding() {
-  if (!/[?&]signup=1(&|$)/.test(window.location.search || '')) return;
+  // accedi=1: arriva da "Aggiungi un altro account" (account rapidi): si apre
+  // il modal sulla scheda di accesso invece che di registrazione.
+  const m = /[?&](signup|accedi)=1(&|$)/.exec(window.location.search || '');
+  if (!m) return;
+  const scheda = m[1] === 'accedi' ? 'login' : 'signup';
   const boot = () => {
     if (window._oauthReturn) return; // il ritorno OAuth ha la sua gestione
     let waited = 0;
@@ -10503,7 +10514,7 @@ window.initSupabase = initSupabase;
         const modal = document.getElementById('authModal');
         if (modal && !modal.classList.contains('show')) {
           openAuthModal();
-          if (typeof switchAuthTab === 'function') switchAuthTab('signup');
+          if (typeof switchAuthTab === 'function') switchAuthTab(scheda);
         }
         // Pulisci l'URL: a un refresh deve ripartire lo splash normale.
         try { window.history.replaceState(null, '', window.location.pathname); } catch (e) {}
@@ -10691,6 +10702,7 @@ async function loadUserProfile(authUser) {
     }
     
     updateUserPill();
+    try { ricordaAccountRapido(); } catch (e) {}
     updateCloudIndicator();
     // Aggiorna anche il banner saluto, perché potrebbe essere stato chiamato
     // prima che currentUser fosse pronto (es. dopo login Google)
@@ -10753,6 +10765,7 @@ function toggleUserMenu(ev) {
     if (em) em.textContent = currentUser.email;
     if (ad) ad.style.display = currentUser.is_admin ? 'flex' : 'none';
   }
+  try { renderMenuAccountRapidi(); } catch (e) {}
   menu.classList.toggle('show');
 }
 document.addEventListener('click', () => {
@@ -11343,7 +11356,7 @@ async function doForgotPassword() {
 
 function pulisciDatiLocaliAltroUtente() {
   try {
-    const daTenere = /^(fantaoracle_guest|fantaoracle_migrazione_v1_fatta|fantaoracle_ultimo_utente)$/;
+    const daTenere = /^(fantaoracle_guest|fantaoracle_migrazione_v1_fatta|fantaoracle_ultimo_utente|fantaoracle_account_rapidi)$/;
     const chiavi = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -11358,6 +11371,9 @@ function pulisciDatiLocaliAltroUtente() {
 }
 
 async function doLogout() {
+  // "Esci" dimentica anche gli account rapidi di questo dispositivo: su un
+  // computer condiviso nessuno deve poter rientrare senza password.
+  try { localStorage.removeItem(ACCOUNT_RAPIDI_KEY); } catch (e) {}
   const client = supabaseClient || await ensureSupabaseReady();
   if (client) {
     try { await client.auth.signOut(); } catch(e) {}
@@ -11367,6 +11383,125 @@ async function doLogout() {
   updateUserPill();
   showToast('Disconnesso');
   setTimeout(() => location.reload(), 800);
+}
+
+// ============ ACCOUNT RAPIDI (cambio account con un tocco) ============
+// Chi ha due account (es. Sacha: uno da giocatore e uno admin) li ricorda su
+// questo dispositivo e passa dall'uno all'altro senza rifare l'accesso.
+// Si salvano le stesse chiavi di sessione che Supabase tiene gia nel browser
+// per l'account attivo, niente password. Un account entra nella lista SOLO
+// se lo si aggiunge da "Aggiungi un altro account"; "Esci" svuota la lista.
+// Il cambio vero e un ricarico pagina: stesso percorso di un login normale
+// (pulizia dati locali dell'altro account, pull dal cloud, atterraggio).
+const ACCOUNT_RAPIDI_KEY = 'fantaoracle_account_rapidi';
+const ACCOUNT_RAPIDI_AGGIUNGI = 'fantaoracle_aggiungi_account'; // sessionStorage
+const ACCOUNT_RAPIDI_MAX = 3;
+function leggiAccountRapidi() {
+  try {
+    const v = JSON.parse(localStorage.getItem(ACCOUNT_RAPIDI_KEY) || '[]');
+    return Array.isArray(v) ? v.filter(a => a && a.id && a.refresh_token) : [];
+  } catch (e) { return []; }
+}
+function scriviAccountRapidi(lista) {
+  try {
+    if (lista.length) localStorage.setItem(ACCOUNT_RAPIDI_KEY, JSON.stringify(lista.slice(0, ACCOUNT_RAPIDI_MAX)));
+    else localStorage.removeItem(ACCOUNT_RAPIDI_KEY);
+  } catch (e) {}
+}
+// Solo aggiornamento token di un account gia in lista (mai aggiunte qui).
+function aggiornaTokenAccountRapido(session) {
+  if (!session || !session.user || !session.refresh_token) return;
+  const lista = leggiAccountRapidi();
+  const a = lista.find(x => x.id === session.user.id);
+  if (!a) return;
+  if (a.refresh_token === session.refresh_token && a.access_token === session.access_token) return;
+  a.access_token = session.access_token; a.refresh_token = session.refresh_token;
+  scriviAccountRapidi(lista);
+}
+// A profilo caricato: se l'account e in lista (o lo si sta aggiungendo)
+// aggiorna nome, ruolo e chiavi.
+function ricordaAccountRapido(forza) {
+  if (!currentUser || !currentSession || !currentSession.refresh_token) return;
+  let inAggiunta = false;
+  try { inAggiunta = sessionStorage.getItem(ACCOUNT_RAPIDI_AGGIUNGI) === '1'; } catch (e) {}
+  const aggiungi = !!forza || inAggiunta;
+  const lista = leggiAccountRapidi();
+  let a = lista.find(x => x.id === currentUser.id);
+  if (!a && !aggiungi) return;
+  if (!a) { a = { id: currentUser.id }; lista.unshift(a); }
+  Object.assign(a, { email: currentUser.email || '', name: currentUser.name || '', is_admin: !!currentUser.is_admin,
+    access_token: currentSession.access_token, refresh_token: currentSession.refresh_token });
+  scriviAccountRapidi(lista);
+  if (inAggiunta && !forza) {
+    try { sessionStorage.removeItem(ACCOUNT_RAPIDI_AGGIUNGI); } catch (e) {}
+    if (lista.length > 1) showToast('✓ Account ricordati su questo dispositivo: cambi dal menu in alto a destra');
+  }
+}
+function renderMenuAccountRapidi() {
+  const box = document.getElementById('userMenuAccounts');
+  if (!box) return;
+  if (!currentUser) { box.innerHTML = ''; return; }
+  const altri = leggiAccountRapidi().filter(a => a.id !== currentUser.id);
+  const righe = altri.map(a => `
+    <button class="user-menu-item" onclick="passaAdAccountRapido('${escapeHtmlSafe(a.id)}')" title="${escapeHtmlSafe(a.email)}">
+      <span aria-hidden="true">⇄</span> <span>Passa a ${escapeHtmlSafe(a.name || a.email)}${a.is_admin ? ' <span class="user-pill-admin">ADMIN</span>' : ''}</span>
+    </button>`).join('');
+  const aggiungi = altri.length + 1 < ACCOUNT_RAPIDI_MAX
+    ? `<button class="user-menu-item" onclick="aggiungiAccountRapido()"><span aria-hidden="true">＋</span> <span>Aggiungi un altro account</span></button>`
+    : '';
+  box.innerHTML = righe + aggiungi;
+}
+// Prima di lasciare l'account: le modifiche ancora in coda vanno nel cloud,
+// altrimenti la pulizia dati locali dell'altro account le cancellerebbe.
+async function salvaPrimaDelCambio() {
+  try {
+    if (currentUser && !currentUser.is_admin && typeof pushAllToCloud === 'function') {
+      if (cloudSyncState.pendingDebounce) { clearTimeout(cloudSyncState.pendingDebounce); cloudSyncState.pendingDebounce = null; }
+      await Promise.race([pushAllToCloud(), new Promise(r => setTimeout(r, 8000))]);
+    }
+  } catch (e) { console.warn('[FantaOracle] salvataggio prima del cambio:', e); }
+}
+async function aggiungiAccountRapido() {
+  const client = supabaseClient || await ensureSupabaseReady();
+  if (!client || !currentUser) return;
+  ricordaAccountRapido(true); // salva l'account attuale con le chiavi di adesso
+  try { sessionStorage.setItem(ACCOUNT_RAPIDI_AGGIUNGI, '1'); } catch (e) {} // il prossimo accesso entra in lista
+  await salvaPrimaDelCambio();
+  window._cambioAccountInCorso = true;
+  // scope 'local': esce SOLO da questo browser. Il signOut normale
+  // revocherebbe le chiavi appena salvate e il ritorno non funzionerebbe.
+  try { await client.auth.signOut({ scope: 'local' }); } catch (e) {}
+  try { localStorage.removeItem('fantaoracle_guest'); } catch (e) {}
+  location.replace('/app?accedi=1');
+}
+async function passaAdAccountRapido(id) {
+  const client = supabaseClient || await ensureSupabaseReady();
+  if (!client || !currentUser) return;
+  const lista = leggiAccountRapidi();
+  const dest = lista.find(a => a.id === id);
+  if (!dest) { showToast('Account non trovato su questo dispositivo'); return; }
+  showToast('⇄ Passo a ' + (dest.name || dest.email) + '…');
+  await salvaPrimaDelCambio();
+  // Chiavi attuali aggiornate: servono per tornare qui, e per rimettersi
+  // dove si era se l'altro account non risponde.
+  let attuale = null;
+  try { attuale = (await client.auth.getSession()).data.session; } catch (e) {}
+  if (attuale) aggiornaTokenAccountRapido(attuale);
+  window._cambioAccountInCorso = true;
+  let errore = null;
+  try {
+    const { data, error } = await client.auth.setSession({ access_token: dest.access_token, refresh_token: dest.refresh_token });
+    if (error || !data || !data.session || data.session.user.id !== id) errore = error || new Error('sessione non valida');
+  } catch (e) { errore = e; }
+  if (!errore) { location.replace('/app'); return; }
+  console.warn('[FantaOracle] cambio account fallito:', errore);
+  // L'accesso salvato non vale piu (scaduto o revocato): si dimentica e si
+  // torna all'account di prima.
+  scriviAccountRapidi(leggiAccountRapidi().filter(a => a.id !== id));
+  if (attuale) { try { await client.auth.setSession({ access_token: attuale.access_token, refresh_token: attuale.refresh_token }); } catch (e) {} }
+  window._cambioAccountInCorso = false;
+  alert('L\'accesso salvato per ' + (dest.name || dest.email) + ' è scaduto. Rientra una volta con quell\'account da "Aggiungi un altro account" e poi il cambio rapido torna a funzionare.');
+  location.reload();
 }
 
 // ============ OSPITE (no cloud) ============
