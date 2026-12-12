@@ -38,7 +38,11 @@
 <!-- iOS legacy: i Safari meno recenti ignorano il manifest per "Aggiungi
      alla schermata Home"; questi meta danno comunque schermo pieno. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- "black" e non "black-translucent": con la barra trasparente iPhone
+     disegnava l'app SOTTO ora e batteria, e ogni barra, finestra o avviso in
+     alto andava spostato a mano (12/12/2026, iPhone 18 Pro di Sacha). Con
+     "black" la pagina parte sotto la barra di stato in tutte le schede. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="FantaOracle">
 <!-- Font ospitati sul nostro dominio (prima da Google Fonts): nessuna richiesta a Google. -->
 <link href="/fonts/fonts.css" rel="stylesheet">
