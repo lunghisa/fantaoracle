@@ -38,7 +38,11 @@
 <!-- iOS legacy: i Safari meno recenti ignorano il manifest per "Aggiungi
      alla schermata Home"; questi meta danno comunque schermo pieno. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- "black" e non "black-translucent": con la barra trasparente iPhone
+     disegnava l'app SOTTO ora e batteria, e ogni barra, finestra o avviso in
+     alto andava spostato a mano (12/12/2026, iPhone 18 Pro di Sacha). Con
+     "black" la pagina parte sotto la barra di stato in tutte le schede. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="FantaOracle">
 <!-- Font ospitati sul nostro dominio (prima da Google Fonts): nessuna richiesta a Google. -->
 <link href="/fonts/fonts.css" rel="stylesheet">
@@ -11466,6 +11470,18 @@ async function salvaPrimaDelCambio() {
     }
   } catch (e) { console.warn('[FantaOracle] salvataggio prima del cambio:', e); }
 }
+// Le chiavi di sessione che supabase-js tiene nel browser
+// (sb-<progetto>-auth-token e il code-verifier del login Google).
+function dimenticaSessioneLocale() {
+  try {
+    const chiavi = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && /^sb-.+-auth-token(-code-verifier)?$/.test(k)) chiavi.push(k);
+    }
+    chiavi.forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+}
 async function aggiungiAccountRapido() {
   const client = supabaseClient || await ensureSupabaseReady();
   if (!client || !currentUser) return;
@@ -11473,9 +11489,13 @@ async function aggiungiAccountRapido() {
   try { sessionStorage.setItem(ACCOUNT_RAPIDI_AGGIUNGI, '1'); } catch (e) {} // il prossimo accesso entra in lista
   await salvaPrimaDelCambio();
   window._cambioAccountInCorso = true;
-  // scope 'local': esce SOLO da questo browser. Il signOut normale
-  // revocherebbe le chiavi appena salvate e il ritorno non funzionerebbe.
-  try { await client.auth.signOut({ scope: 'local' }); } catch (e) {}
+  // NIENTE signOut, nemmeno con scope 'local': anche quello chiama il server
+  // e chiude la sessione, cosi le chiavi appena salvate non valgono piu e il
+  // ritorno a questo account falliva (visto su iPhone il 12/12: giocatore →
+  // admin ok, admin → giocatore no). Si toglie solo la sessione dal browser;
+  // sul server resta viva e "Passa a" la riprende.
+  try { client.auth.stopAutoRefresh(); } catch (e) {}
+  dimenticaSessioneLocale();
   try { localStorage.removeItem('fantaoracle_guest'); } catch (e) {}
   location.replace('/app?accedi=1');
 }
