@@ -4,7 +4,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const html=fs.readFileSync('app.html','utf8');
 const blocco=html.slice(html.indexOf('// ============ ACCOUNT RAPIDI'),html.indexOf('// ============ OSPITE (no cloud)'));
-function memoria(){const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),_m:m};}
+function memoria(){const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),key:i=>[...m.keys()][i]??null,get length(){return m.size;},_m:m};}
 function ambiente({sessioni={},valide=new Set()}={}){
  const ctx={localStorage:memoria(),sessionStorage:memoria(),toasts:[],alerts:[],vai:[],pushed:0,
   cloudSyncState:{pendingDebounce:null},currentUser:null,currentSession:null,window:{},
@@ -15,7 +15,7 @@ function ambiente({sessioni={},valide=new Set()}={}){
   pushAllToCloud:async()=>{ctx.pushed++;return true;},ensureSupabaseReady:async()=>ctx.supabaseClient};
  ctx.attiva=null;ctx.signOuts=[];
  ctx.supabaseClient={auth:{
-  getSession:async()=>({data:{session:ctx.attiva}}),
+  getSession:async()=>({data:{session:ctx.attiva}}),stopAutoRefresh(){},
   signOut:async o=>{ctx.signOuts.push(o);ctx.attiva=null;},
   setSession:async({access_token,refresh_token})=>{
    if(!valide.has(refresh_token)){ctx.attiva=null;return {data:{session:null},error:new Error('Invalid Refresh Token')};}
@@ -30,10 +30,13 @@ test('Account rapidi: nessuno viene ricordato senza averlo chiesto',()=>{
  assert.equal(c.localStorage.getItem(c.ACCOUNT_RAPIDI_KEY),null);
  c.renderMenuAccountRapidi();assert.match(c.box.innerHTML,/Aggiungi un altro account/);assert.doesNotMatch(c.box.innerHTML,/Passa a/);
 });
-test('Account rapidi: aggiungi salva l\'attuale, esce solo in locale e apre l\'accesso',async()=>{
+test('Account rapidi: aggiungi salva l\'attuale, NON chiude la sessione sul server e apre l\'accesso',async()=>{
  const c=ambiente();entra(c,'gioc',false);
+ c.localStorage.setItem('sb-fhx-auth-token','{"x":1}');c.localStorage.setItem('sb-fhx-auth-token-code-verifier','v');c.localStorage.setItem('altro','1');
  await c.aggiungiAccountRapido();
- assert.equal(JSON.stringify(c.signOuts),'[{"scope":"local"}]');assert.equal(c.pushed,1);assert.equal(c.vai.join(),'/app?accedi=1');
+ // signOut (anche scope local) revoca la sessione sul server: vietato
+ assert.equal(c.signOuts.length,0);
+ assert.equal(c.localStorage.getItem('sb-fhx-auth-token'),null);assert.equal(c.localStorage.getItem('sb-fhx-auth-token-code-verifier'),null);assert.equal(c.localStorage.getItem('altro'),'1');assert.equal(c.pushed,1);assert.equal(c.vai.join(),'/app?accedi=1');
  assert.equal(c.sessionStorage.getItem('fantaoracle_aggiungi_account'),'1');
  // al login del secondo account (pagina nuova) entra in lista
  c.window._cambioAccountInCorso=false;entra(c,'adm',true);c.ricordaAccountRapido();
