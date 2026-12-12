@@ -4817,6 +4817,21 @@ body::before { opacity:.2; }
             style="width:110px;font-family:'DM Mono',monospace;text-align:center">
         </div>
         <div class="admin-field" style="margin-top:14px">
+          <label class="admin-field-label">⚡ VOTI DIRETTAMENTE DA FANTACALCIO.IT</label>
+          <p class="section-desc" style="margin-top:0">
+            Apri la <a href="https://www.fantacalcio.it/voti-fantacalcio-serie-a" target="_blank" rel="noopener" style="color:var(--gold)">pagina voti di Fantacalcio.it</a>
+            (con l'accesso fatto), scegli la giornata e premi il segnalibro: scarica il file e lo porta qui,
+            già abbinato. Tu controlli e premi PUBBLICA.
+            <strong>Computer:</strong> trascina il pulsante nella barra dei preferiti.
+            <strong>iPhone:</strong> premi COPIA, poi in Safari aggiungi un preferito qualsiasi, modificalo e incolla il testo al posto dell'indirizzo.
+          </p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            <a id="lettoreVotiLink" href="#" onclick="event.preventDefault();showToast('Trascinami nella barra dei preferiti, poi usami sulla pagina voti di Fantacalcio.it')" style="display:inline-block;padding:8px 14px;border-radius:8px;background:var(--gold);color:#1a1300;font-weight:700;text-decoration:none;cursor:grab">⚡ Voti a FantaOracle</a>
+            <button class="admin-btn admin-btn-secondary" style="margin:0" onclick="copiaSegnalibroVoti()">COPIA (IPHONE)</button>
+          </div>
+          <p class="section-desc" style="margin-top:6px;font-size:12px">Il segnalibro è una copia fissa: se in futuro lo cambiamo, va rifatto.</p>
+        </div>
+        <div class="admin-field" style="margin-top:14px">
           <label class="admin-field-label">📂 FILE VOTI UFFICIALE</label>
           <p class="section-desc" style="margin-top:0">
             Il file voti di Fantacalcio.it (xlsx o csv). Il fantavoto viene calcolato da voto e
@@ -6537,6 +6552,147 @@ function segnalibroLettoreLeghe() {
 // I dati vanno messi da parte SUBITO, al caricamento della pagina: prima che
 // l'utente passi dalla schermata iniziale l'indirizzo puo cambiare.
 try { raccogliImportLegheDaUrl(); } catch (e) {}
+
+// ============================================================
+// VOTI DA FANTACALCIO.IT (segnalibro admin, 12/12/2026)
+// ============================================================
+// Prima: login su Fantacalcio.it, scaricare l'xlsx, copiarlo, caricarlo in
+// Admin. Ora: sulla pagina voti di Fantacalcio.it si preme il segnalibro
+// "⚡ Voti a FantaOracle". Il segnalibro scarica LO STESSO file del pulsante
+// "Scarica", con la sessione gia aperta nel browser (nessuna password passa
+// di qui), e apre FantaOracle con il file nel frammento #voti=..., che non
+// arriva a nessun server. L'app lo legge solo se chi e entrato e admin, e si
+// limita a riempire il pannello Voti: pubblicare resta un clic dell'admin,
+// e il database accetta la scrittura solo dall'admin (RLS is_admin).
+//
+// `lettoreVoti` deve bastare a se stesso: niente variabili dell'app.
+function lettoreVoti(origine) {
+  (async () => {
+    if (!/(^|\.)fantacalcio\.it$/.test(location.hostname) || location.hostname === 'leghe.fantacalcio.it') {
+      alert('FantaOracle: questo segnalibro funziona sulla pagina dei voti di Fantacalcio.it. Ti ci porto adesso: quando è caricata, premi di nuovo il segnalibro.');
+      location.href = 'https://www.fantacalcio.it/voti-fantacalcio-serie-a'; return;
+    }
+    const link = [...document.querySelectorAll('a[href*="/api/v1/Excel/votes/"]')][0];
+    if (!/\/voti-fantacalcio-serie-a(\/|$)/.test(location.pathname) || !link) {
+      alert('FantaOracle: apri la pagina dei voti della giornata (Voti Fantacalcio Serie A), poi premi di nuovo il segnalibro.');
+      if (!/\/voti-fantacalcio-serie-a(\/|$)/.test(location.pathname)) location.href = '/voti-fantacalcio-serie-a';
+      return;
+    }
+    const m = /\/api\/v1\/Excel\/votes\/\d+\/(\d+)/.exec(link.getAttribute('href') || '');
+    const giornata = m ? Number(m[1]) : 0;
+    if (!giornata) { alert('FantaOracle: non capisco di che giornata sono i voti. Scegli la giornata nella pagina e riprova.'); return; }
+    const avviso = document.createElement('div');
+    avviso.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#160f2c;color:#fff;padding:10px 16px;border-radius:10px;font:14px sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.5)';
+    avviso.textContent = 'FantaOracle: scarico i voti della giornata ' + giornata + '…';
+    document.body.appendChild(avviso);
+    let byte;
+    try {
+      const r = await fetch(link.href, { credentials: 'include' });
+      byte = r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+    } catch (e) { byte = null; }
+    avviso.remove();
+    // Un file xlsx e uno zip: comincia con "PK". Qualsiasi altra cosa (pagina
+    // di login, errore) vuol dire che il download non e andato.
+    if (!byte || byte.length < 1000 || byte[0] !== 0x50 || byte[1] !== 0x4b) {
+      alert('FantaOracle: il file dei voti non è arrivato. Controlla di aver fatto l\'accesso a Fantacalcio.it (in alto a destra) e riprova.');
+      return;
+    }
+    let bin = '';
+    for (let i = 0; i < byte.length; i += 0x8000) bin += String.fromCharCode.apply(null, byte.subarray(i, i + 0x8000));
+    location.href = origine + '/app#voti=' + giornata + '~' + encodeURIComponent(btoa(bin));
+  })();
+}
+function segnalibroLettoreVoti() {
+  return 'javascript:' + encodeURIComponent('(' + lettoreVoti.toString() + ')(' + JSON.stringify(location.origin) + ');');
+}
+async function copiaSegnalibroVoti() {
+  const testo = segnalibroLettoreVoti();
+  try { await navigator.clipboard.writeText(testo); showToast('✅ Copiato. Ora in Safari: aggiungi un preferito, modificalo e incolla al posto dell\'indirizzo.'); }
+  catch (e) { window.prompt('Copia questo testo (seleziona tutto e copia):', testo); }
+}
+
+// #voti=<giornata>~<xlsx in base64>. null = niente, undefined = guasto.
+function decodificaImportVoti(frammento) {
+  const m = /^#?voti=(\d{1,2})~(.+)$/.exec(String(frammento || ''));
+  if (!m) return null;
+  const giornata = Number(m[1]);
+  if (giornata < 1 || giornata > 38) return undefined;
+  try {
+    const bin = atob(decodeURIComponent(m[2]));
+    if (bin.length < 1000 || bin.charCodeAt(0) !== 0x50 || bin.charCodeAt(1) !== 0x4b) return undefined;
+    return { giornata, b64: decodeURIComponent(m[2]) };
+  } catch (e) { return undefined; }
+}
+const IMPORT_VOTI_KEY = 'fantaoracle_import_voti_v1';
+function raccogliImportVotiDaUrl() {
+  const dati = decodificaImportVoti(location.hash);
+  if (dati === null) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  if (dati === undefined) { showToast('❌ Il file voti arrivato da Fantacalcio.it non si legge: riprova dal segnalibro.'); return; }
+  try { sessionStorage.setItem(IMPORT_VOTI_KEY, JSON.stringify(dati)); } catch (e) {}
+}
+function importVotiInAttesa() {
+  try { const raw = sessionStorage.getItem(IMPORT_VOTI_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+}
+function scartaImportVoti() { try { sessionStorage.removeItem(IMPORT_VOTI_KEY); } catch (e) {} }
+
+// Dopo il login. Solo l'admin: per chiunque altro i dati si buttano.
+function avviaAttesaImportVoti() {
+  raccogliImportVotiDaUrl();
+  if (!importVotiInAttesa()) return;
+  if (!currentUser) return; // resta da parte: si riprova al prossimo ingresso
+  if (!currentUser.is_admin) {
+    scartaImportVoti();
+    showToast('🔒 I voti di giornata li carica solo l\'amministratore di FantaOracle.');
+    return;
+  }
+  let giri = 0;
+  const t = setInterval(() => {
+    giri++;
+    const pronto = typeof XLSX !== 'undefined' && giocatoriListoneAdmin().length > 0;
+    if (pronto) { clearInterval(t); applicaImportVoti(); }
+    else if (giri === 2) {
+      // il listone pieno arriva con il pannello Voti
+      try { showPage('admin', document.getElementById('tab-admin')); switchAdminTab('voti'); } catch (e) {}
+    }
+    else if (giri > 60) { clearInterval(t); showAdminFeedback('Voti', '❌ Il listone non è arrivato: ricarica la pagina e premi di nuovo il segnalibro.', 'error'); }
+  }, 500);
+}
+
+function applicaImportVoti() {
+  const dati = importVotiInAttesa();
+  scartaImportVoti();
+  if (!dati || !currentUser || !currentUser.is_admin) return;
+  try { switchAdminTab('voti'); } catch (e) {}
+  try {
+    const bin = atob(dati.b64);
+    const byte = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) byte[i] = bin.charCodeAt(i);
+    const wb = XLSX.read(byte, { type: 'array' });
+    const { trovati, nonAbbinati } = estraiVotiDaWorkbook(wb, giocatoriListoneAdmin());
+    adminVotiDaFile = trovati;
+    const numEl = document.getElementById('adminVotiGiornata');
+    if (numEl) numEl.value = dati.giornata;
+    const n = Object.keys(trovati).length;
+    let msg = '⚡ Arrivati da Fantacalcio.it i voti della giornata ' + dati.giornata + ': ' + n + ' abbinati al listone.';
+    // Una giornata intera sono ~300 voti: molti meno vuol dire partite non
+    // ancora giocate o voti non ancora definitivi.
+    if (n < 200) msg += ' ⚠️ Sono pochi: forse la giornata non è finita o i voti non sono ancora definitivi.';
+    if (nonAbbinati.length > 0) {
+      msg += ' ⚠️ Non abbinati (' + nonAbbinati.length + '): ' + nonAbbinati.slice(0, 12).join(', ')
+           + (nonAbbinati.length > 12 ? '…' : '') + ' — aggiungili a mano qui sotto.';
+    }
+    msg += ' Controlla e premi PUBBLICA.';
+    showAdminFeedback('Voti', msg, (n < 200 || nonAbbinati.length) ? 'info' : 'success');
+    aggiornaAdminVotiCount();
+    const btn = document.getElementById('adminVotiPublishBtn');
+    if (btn) btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } catch (err) {
+    console.error('[Admin] voti da segnalibro', err);
+    showAdminFeedback('Voti', '❌ Errore lettura del file voti arrivato da Fantacalcio.it.', 'error');
+  }
+}
+try { raccogliImportVotiDaUrl(); } catch (e) {}
 
 function parseListinoWithSheetJS(data, fileName, opts) {
   const workbook = XLSX.read(data, opts);
@@ -10293,6 +10449,7 @@ function enterApp(ev) {
     } else {
       showPage('dashboard', document.getElementById('tab-dashboard'));
     }
+    try { avviaAttesaImportVoti(); } catch (e) { console.warn('[Voti] import', e); }
     loadNews(false);
     setInterval(() => loadNews(true), AUTO_REFRESH_MIN * 60 * 1000);
     updateCloudIndicator();
@@ -12419,7 +12576,10 @@ function switchAdminTab(tab) {
     if (el) el.classList.toggle('active', t === tab);
   });
   // Lazy-load dei dati del tab selezionato
-  if (tab === 'voti') refreshAdminVoti();
+  if (tab === 'voti') {
+    try { document.getElementById('lettoreVotiLink').setAttribute('href', segnalibroLettoreVoti()); } catch (e) {}
+    refreshAdminVoti();
+  }
   else if (tab === 'stats') refreshAdminStats();
   else if (tab === 'users') refreshAdminUsers();
   else if (tab === 'asta') renderPianoAsta();
