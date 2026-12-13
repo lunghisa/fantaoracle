@@ -211,8 +211,7 @@ p{margin:0}
 /* ============ NAV ============ */
 .nav{
   position:sticky;top:0;z-index:50;
-  backdrop-filter:blur(14px);
-  -webkit-backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
   background:rgba(10,7,20,0.72);
   border-bottom:1px solid transparent;
   transition:border-color .3s ease, background .3s ease;
@@ -515,7 +514,8 @@ footer{
 }
 .disclaimer strong{color:var(--text);font-weight:500}
 .foot .sep{opacity:.4}
-@media(max-width:479px){.foot .sep:last-of-type{display:none}}
+/* :last-of-type guardava i <span> (l'ultimo e la data), quindi non toglieva niente */
+@media(max-width:479px){.foot .sep-2{display:none}}
 .foot .fo{font-family:var(--font-display);letter-spacing:0.12em;font-size:16px;color:var(--text)}
 .foot .fo b{color:var(--oracle);font-weight:400}
 
@@ -543,6 +543,9 @@ footer{
 .skip-link{position:absolute;left:12px;top:-60px;z-index:1000;padding:10px 16px;border-radius:10px;background:var(--gold);color:#1a1300;font-weight:700;text-decoration:none}
 .skip-link:focus{top:12px}
 .eyebrow{font-size:12px}
+/* Su telefono l'etichetta andava su due righe col pallino storto */
+@media(max-width:479px){.eyebrow{letter-spacing:0.12em;padding:7px 12px;font-size:11px}}
+@media(max-width:379px){.hero .eyebrow{letter-spacing:0.04em;font-size:10px;padding:6px 10px}}
 
 /* ============ STILE ORACOLO (12/12/2026) ============
    Cielo stellato, sfera con il motto che gira, feature come "carte"
@@ -845,7 +848,7 @@ body::after{
           <div class="scr-top">
             <svg viewBox="0 0 200 210" width="17" height="18" aria-hidden="true"><use href="#fo-orb"/></svg>
             <span class="lbl">FANTA<b>ORACLE</b></span>
-            <span class="scr-badge mono">LIVE</span>
+            <span class="scr-badge mono">ESEMPIO</span>
           </div>
 
           <div class="scr-hero">
@@ -884,7 +887,7 @@ body::after{
       <a class="btn btn-gold btn-lg" href="/app?signup=1">Inizia ora</a>
       <div class="note">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-        Prova completa 1 mese, nessuna carta richiesta
+        Prova completa 30 giorni, nessuna carta richiesta
       </div>
     </div>
   </div>
@@ -909,7 +912,7 @@ body::after{
     <span class="fo">Fanta<b>Oracle</b></span>
     <span class="sep">·</span>
     <span>made by schlngh</span>
-    <span class="sep">·</span>
+    <span class="sep sep-2">·</span>
     <span class="mono">© 2026</span>
   </div>
 </footer>
