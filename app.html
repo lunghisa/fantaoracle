@@ -48,7 +48,55 @@
 <link href="/fonts/fonts.css" rel="stylesheet">
 <!-- SheetJS per parsing Excel reale (.xlsx/.xls) -->
 <!-- SheetJS 0.20.3 dal nostro dominio (audit 11/12/2026: la 0.18.5 di npm ha CVE-2023-30533 e CVE-2024-22363). defer: serve solo quando si carica un file. -->
-<script defer src="/assets/vendor/xlsx-0.20.3.full.min.js"></script>
+<!-- 13/12/2026: non si scarica piu a ogni apertura (303 KB compressi, il
+     file piu pesante dell'app) ma solo quando serve davvero: appena si tocca
+     un "Scegli file" o si trascina un file sulla pagina. Se il file e gia
+     scelto prima che SheetJS sia arrivato, l'evento viene trattenuto e
+     ripetuto appena e pronto: i gestori esistenti non cambiano. -->
+<script>
+(function () {
+  var SRC = '/assets/vendor/xlsx-0.20.3.full.min.js';
+  var attesa = null;
+  window.caricaXlsx = function () {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (attesa) return attesa;
+    attesa = new Promise(function (ok, ko) {
+      var sc = document.createElement('script');
+      sc.src = SRC; sc.async = true;
+      sc.onload = function () { window.XLSX ? ok(window.XLSX) : ko(new Error('SheetJS non caricato')); };
+      sc.onerror = function () { attesa = null; ko(new Error('SheetJS non raggiungibile')); };
+      document.head.appendChild(sc);
+    });
+    return attesa;
+  };
+  function eFile(t) { return t && t.tagName === 'INPUT' && t.type === 'file'; }
+  // Si comincia a scaricare al primo segno di intenzione.
+  ['pointerdown', 'click', 'focusin', 'dragenter'].forEach(function (tipo) {
+    document.addEventListener(tipo, function (e) {
+      if (window.XLSX || attesa) return;
+      if (tipo === 'dragenter' || eFile(e.target)) window.caricaXlsx().catch(function () {});
+    }, true);
+  });
+  function avvisaErrore() { try { showToast('⚠️ Non riesco a caricare il lettore Excel. Controlla la connessione e riprova.', 'error'); } catch (e) {} }
+  // File scelto prima che SheetJS sia pronto: si ferma l'evento e lo si ripete dopo.
+  document.addEventListener('change', function (e) {
+    if (window.XLSX || !eFile(e.target) || !e.target.files || !e.target.files.length) return;
+    e.stopImmediatePropagation();
+    var input = e.target;
+    window.caricaXlsx().then(function () { input.dispatchEvent(new Event('change', { bubbles: true })); }, avvisaErrore);
+  }, true);
+  document.addEventListener('drop', function (e) {
+    if (window.XLSX || !e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    var target = e.target, files = Array.prototype.slice.call(e.dataTransfer.files);
+    window.caricaXlsx().then(function () {
+      var dt = new DataTransfer();
+      files.forEach(function (f) { dt.items.add(f); });
+      target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    }, avvisaErrore);
+  }, true);
+})();
+</script>
 <!-- Supabase JS SDK (auth + DB) -->
 <!-- Versione PINNATA: con "@2" nudo il CDN puo servire major-minor diverse
      a utenti diversi, e un cambio di default (es. flusso PKCE) romperebbe
@@ -396,6 +444,28 @@
     opacity: 0;
     animation: fadeUp 1s 2.5s forwards;
   }
+  /* Banner "Installa FantaOracle" (iPhone): chi sta in basso sale della
+     sua altezza invece di finirci sotto o sopra. */
+  body.fo-ios-banner #supportToggle { bottom: calc(82px + var(--fo-banner-h, 0px) + env(safe-area-inset-bottom, 0px)); }
+  body.fo-ios-banner #supportPanel { bottom: calc(138px + var(--fo-banner-h, 0px) + env(safe-area-inset-bottom, 0px)); }
+  body.fo-ios-banner.has-bottom-nav { padding-bottom: calc(64px + var(--fo-banner-h, 0px) + env(safe-area-inset-bottom, 0px)); }
+  @media (max-width: 699px) {
+    body.fo-ios-banner .toast { bottom: calc(76px + var(--fo-banner-h, 0px) + env(safe-area-inset-bottom, 0px)); }
+    body.fo-ios-banner .toast:not(.show) { transform: translateY(calc(100% + 90px + var(--fo-banner-h, 0px) + env(safe-area-inset-bottom, 0px))); }
+  }
+  /* Schermi bassi (telefono in orizzontale, iPhone SE): sfera, logo e
+     bottone non ci stavano piu in altezza e ACCEDI finiva sotto il bordo,
+     senza modo di scorrere. Qui tutto si rimpicciolisce in base
+     all'altezza, e se ancora non basta lo splash scorre. */
+  @media (max-height: 620px) {
+    #splash { overflow-y: auto; justify-content: flex-start; }
+    .splash-content { margin: auto 0; padding: 12px 20px max(12px, env(safe-area-inset-bottom, 0px)); }
+    .crystal-orb { width: clamp(110px, 34vh, 220px); height: clamp(110px, 34vh, 220px); margin-bottom: 14px; }
+    .logo-big { font-size: clamp(40px, min(12vh, 17vw), 72px); }
+    .tagline { margin-top: 8px; }
+    .splash-btn { margin-top: 18px; }
+    .splash-skip-hint { position: static; margin: 10px 0 max(10px, env(safe-area-inset-bottom, 0px)); }
+  }
 
   /* ============ AUTH MODAL (Login/Signup) ============ */
   /* ============ MODAL PROFILO ============ */
@@ -697,7 +767,11 @@
     backdrop-filter: blur(20px);
     z-index: 5000;
     display: none;
-    align-items: center; justify-content: center;
+    /* flex-start + margin:auto sulla card (sotto): centrata quando c'e
+       spazio, ma se e piu alta dello schermo parte dall'alto e si scorre
+       tutta. Con align-items:center la parte di sopra (✕ e schede)
+       finiva fuori schermo, irraggiungibile, sugli schermi bassi. */
+    align-items: flex-start; justify-content: center;
     padding: 20px;
     padding-top: max(20px, env(safe-area-inset-top, 0px));
     padding-bottom: max(20px, env(safe-area-inset-bottom, 0px));
@@ -705,7 +779,7 @@
     animation: authFadeIn 0.35s ease;
   }
   .auth-modal.show { display: flex; }
-  .auth-card { position: relative; }
+  .auth-card { position: relative; margin: auto; }
   .auth-close {
     position: absolute; top: 10px; right: 10px;
     width: 44px; height: 44px; border-radius: 50%;
@@ -4258,7 +4332,8 @@ body::before { opacity:.2; }
   <div class="page active" id="page-dashboard">
     <div id="firstLeagueGuide" style="display:none;padding:20px;margin-bottom:20px;border:1px solid var(--oracle);border-radius:14px;background:var(--surface)">
       <h2 style="margin:0 0 10px">La tua prima formazione, in tre passi</h2>
-      <p>1. Esporta la rosa della lega da Leghe Fantacalcio.<br>2. Carica il file qui sotto e scegli la tua squadra.<br>3. Apri Oracle: valuta il consiglio e riporta la formazione su Leghe Fantacalcio.</p>
+      <p>1. Esporta la rosa della lega da Leghe Fantacalcio (<a href="#" onclick="openImportHelpModal();return false" style="color:var(--oracle)">come si fa</a>).<br>2. Premi <strong>📂 Scegli file</strong> qui sotto, prendi il file e scegli la tua squadra.<br>3. Apri Oracle: valuta il consiglio e riporta la formazione su Leghe Fantacalcio.</p>
+      <button class="fo-btn fo-btn--oro" style="font-family:'Bebas Neue',sans-serif;font-size:15px;letter-spacing:2px;margin:2px 0 10px" onclick="document.getElementById('listinoUploadInput').click()">📂 SCEGLI FILE</button>
       <p style="font-size:12px;color:var(--muted)">Oracle segnala quali regole della tua lega sono già verificate e quando usa impostazioni standard.</p>
     </div>
     <!-- GESTIONE: leghe · prova · piani (roadmap punto 2) -->
@@ -4316,7 +4391,7 @@ body::before { opacity:.2; }
       <!-- fallback: no team selected yet -->
       <div class="hero-empty" id="heroEmpty">
         <span id="team-name-banner"></span>
-        <span style="color:var(--muted);font-size:15px">Carica la lega in cui giochi: premi <strong style="color:var(--oracle)">+ Nuova lega</strong> qui sopra</span>
+        <span style="color:var(--muted);font-size:15px">Carica la lega in cui giochi: premi <a href="#" onclick="document.getElementById('listinoUploadInput').click();return false" style="color:var(--oracle);font-weight:700">📂 Scegli file</a></span>
       </div>
     </div>
 
@@ -4340,7 +4415,7 @@ body::before { opacity:.2; }
           <div class="osf-num">1</div>
           <div class="osf-body">
             <div class="osf-title">Carica la lega</div>
-            <div class="osf-desc">Esporta da Leghe Fantacalcio il file con le rose della tua lega e caricalo qui sotto.</div>
+            <div class="osf-desc">Esporta da Leghe Fantacalcio il file con le rose della tua lega e caricalo con <strong>📂 Scegli file</strong>.</div>
           </div>
         </div>
         <div class="osf-step">
@@ -4414,7 +4489,7 @@ body::before { opacity:.2; }
           <div style="font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:2px;color:var(--gold)">CARICA LE LEGHE IN CUI GIOCHI</div>
           <div style="font-size:13px;color:var(--muted);margin-top:4px;line-height:1.55">
             Esporta il file di ogni lega da <strong style="color:var(--text)">Leghe Fantacalcio</strong>
-            e trascinalo qui, oppure scegli un file. Quotazioni e listone ufficiale non servono:
+            e premi <strong style="color:var(--text)">Scegli file</strong> (da computer puoi anche trascinarlo qui). Quotazioni e listone ufficiale non servono:
             li pubblica l'app. —
             <a href="#" onclick="openImportHelpModal();return false"
                style="color:var(--oracle);text-decoration:underline;text-underline-offset:2px">istruzioni per esportare</a>
@@ -6014,7 +6089,7 @@ function openImportHelpModal() {
         <li style="margin-bottom:10px">Vai nella sezione <strong>Rose</strong> (o "Lista calciatori").</li>
         <li style="margin-bottom:10px">Cerca il bottone <strong style="color:var(--gold)">Esporta in Excel</strong> o <strong style="color:var(--gold)">Scarica CSV</strong>.</li>
         <li style="margin-bottom:10px">Salva il file sul tuo dispositivo.</li>
-        <li>Torna qui e trascinalo nella zona "Carica la tua lega".</li>
+        <li>Torna qui e premi <strong style="color:var(--gold)">📂 Scegli file</strong> nel riquadro "Carica le leghe in cui giochi" (da computer puoi anche trascinarci sopra il file).</li>
       </ol>
       <div style="margin-top:18px;padding:12px;background:rgba(168,110,245,0.05);border-left:3px solid var(--oracle);border-radius:8px;font-size:13px;color:var(--muted);line-height:1.5">
         💡 Il file contiene tutte le squadre della lega: dopo l'upload, FantaOracle ti chiederà quale fantasquadra sei tu.
@@ -6104,7 +6179,10 @@ function proceedWithUpload(file) {
   
   // Tutto passa per SheetJS che gestisce xlsx, xls, csv, ods, ecc.
   if (typeof XLSX === 'undefined') {
-    showToast('❌ Libreria Excel non caricata. Verifica la connessione internet.');
+    // Il lettore Excel si scarica solo quando serve: lo si aspetta qui.
+    if (typeof caricaXlsx === 'function') {
+      caricaXlsx().then(() => proceedWithUpload(file), () => showToast('❌ Libreria Excel non caricata. Verifica la connessione internet.'));
+    } else showToast('❌ Libreria Excel non caricata. Verifica la connessione internet.');
     return;
   }
   
@@ -10803,6 +10881,60 @@ document.addEventListener('keydown', (e) => {
   if (e.shiftKey && document.activeElement === primo) { e.preventDefault(); ultimo.focus(); }
   else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primo.focus(); }
 });
+// Finestre e schede costruite al volo dal codice (Come esportare, file non
+// riconosciuto, sovrascrivi lega, rose da Leghe, "hai esportato le rose?",
+// regalo): prima non si chiudevano con Esc, la ✕ non aveva nome per i
+// lettori di schermo e la tastiera usciva dalla finestra. Qui le si
+// riconosce quando compaiono e si sistemano tutte allo stesso modo.
+// Esc = premere il pulsante "di uscita" (il primo neutro: Annulla, Non ora,
+// Chiudi), cosi succede esattamente quello che farebbe il dito.
+const FINESTRE_AL_VOLO = ['importHelpModal', 'wrongFileTypeModal', 'overwriteLeagueModal', 'importLegheModal', 'fileLegheSheet', 'regaloSheet'];
+const _finestraFocusPrima = new WeakMap();
+function finestraAlVoloAperta() {
+  const aperte = FINESTRE_AL_VOLO.map(id => document.getElementById(id)).filter(Boolean);
+  if (!aperte.length) return null;
+  return aperte.sort((a, b) => (parseInt(getComputedStyle(b).zIndex, 10) || 0) - (parseInt(getComputedStyle(a).zIndex, 10) || 0))[0];
+}
+function sistemaFinestraAlVolo(el) {
+  if (!el || el.dataset.foDialogo) return;
+  el.dataset.foDialogo = '1';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  const titolo = el.querySelector('div[style*="Bebas Neue"]');
+  if (titolo) { if (!titolo.id) titolo.id = el.id + 'Titolo'; el.setAttribute('aria-labelledby', titolo.id); }
+  el.querySelectorAll('button').forEach(b => { if (b.textContent.trim() === '✕' && !b.getAttribute('aria-label')) b.setAttribute('aria-label', 'Chiudi'); });
+  _finestraFocusPrima.set(el, document.activeElement);
+  setTimeout(() => { const b = el.querySelector('button'); if (b && document.contains(b)) b.focus({ preventScroll: true }); }, 50);
+}
+try {
+  new MutationObserver(muts => {
+    for (const m of muts) {
+      m.addedNodes.forEach(n => { if (n.nodeType === 1 && FINESTRE_AL_VOLO.includes(n.id)) sistemaFinestraAlVolo(n); });
+      m.removedNodes.forEach(n => {
+        if (n.nodeType !== 1 || !FINESTRE_AL_VOLO.includes(n.id)) return;
+        const prima = _finestraFocusPrima.get(n);
+        if (prima && document.contains(prima) && typeof prima.focus === 'function') { try { prima.focus({ preventScroll: true }); } catch (e) {} }
+      });
+    }
+  }).observe(document.body, { childList: true });
+} catch (e) {}
+document.addEventListener('keydown', (e) => {
+  const f = finestraAlVoloAperta();
+  if (!f) return;
+  if (e.key === 'Escape') {
+    e.preventDefault(); e.stopPropagation();
+    const uscita = f.querySelector('.fo-btn--neutro');
+    if (uscita) uscita.click(); else f.remove();
+    return;
+  }
+  if (e.key !== 'Tab') return;
+  const els = [...f.querySelectorAll('button, input, a[href], select, textarea, [tabindex]:not([tabindex="-1"])')].filter(x => !x.disabled && x.offsetParent !== null);
+  if (!els.length) return;
+  const primo = els[0], ultimo = els[els.length - 1];
+  if (!f.contains(document.activeElement)) { e.preventDefault(); primo.focus(); return; }
+  if (e.shiftKey && document.activeElement === primo) { e.preventDefault(); ultimo.focus(); }
+  else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primo.focus(); }
+}, true);
 function openAuthModal(ev) {
   if (ev) ev.stopPropagation();
   _authLastFocus = document.activeElement;
@@ -11405,10 +11537,25 @@ async function doLogout() {
 const ACCOUNT_RAPIDI_KEY = 'fantaoracle_account_rapidi';
 const ACCOUNT_RAPIDI_AGGIUNGI = 'fantaoracle_aggiungi_account'; // sessionStorage
 const ACCOUNT_RAPIDI_MAX = 3;
+// Le chiavi salvate danno accesso senza password a chi ha in mano il
+// dispositivo sbloccato: si tengono solo per poco. Un account admin scade
+// 12 ore dopo l'ultimo uso, gli altri dopo 14 giorni. Scaduto = dimenticato,
+// e si rientra una volta con la password ("Aggiungi un altro account").
+const ACCOUNT_RAPIDI_DURATA_ADMIN = 12 * 3600 * 1000;
+const ACCOUNT_RAPIDI_DURATA = 14 * 86400 * 1000;
+function accountRapidoValido(a, ora) {
+  if (!a || !a.id || !a.refresh_token) return false;
+  if (!a.visto) return true; // salvati prima di questa regola: valgono fino al prossimo uso
+  return (ora || Date.now()) - a.visto < (a.is_admin ? ACCOUNT_RAPIDI_DURATA_ADMIN : ACCOUNT_RAPIDI_DURATA);
+}
 function leggiAccountRapidi() {
   try {
     const v = JSON.parse(localStorage.getItem(ACCOUNT_RAPIDI_KEY) || '[]');
-    return Array.isArray(v) ? v.filter(a => a && a.id && a.refresh_token) : [];
+    if (!Array.isArray(v)) return [];
+    const ora = Date.now();
+    const buoni = v.filter(a => accountRapidoValido(a, ora));
+    if (buoni.length !== v.length) scriviAccountRapidi(buoni);
+    return buoni;
   } catch (e) { return []; }
 }
 function scriviAccountRapidi(lista) {
@@ -11424,7 +11571,7 @@ function aggiornaTokenAccountRapido(session) {
   const a = lista.find(x => x.id === session.user.id);
   if (!a) return;
   if (a.refresh_token === session.refresh_token && a.access_token === session.access_token) return;
-  a.access_token = session.access_token; a.refresh_token = session.refresh_token;
+  a.access_token = session.access_token; a.refresh_token = session.refresh_token; a.visto = Date.now();
   scriviAccountRapidi(lista);
 }
 // A profilo caricato: se l'account e in lista (o lo si sta aggiungendo)
@@ -11439,7 +11586,7 @@ function ricordaAccountRapido(forza) {
   if (!a && !aggiungi) return;
   if (!a) { a = { id: currentUser.id }; lista.unshift(a); }
   Object.assign(a, { email: currentUser.email || '', name: currentUser.name || '', is_admin: !!currentUser.is_admin,
-    access_token: currentSession.access_token, refresh_token: currentSession.refresh_token });
+    access_token: currentSession.access_token, refresh_token: currentSession.refresh_token, visto: Date.now() });
   scriviAccountRapidi(lista);
   if (inAggiunta && !forza) {
     try { sessionStorage.removeItem(ACCOUNT_RAPIDI_AGGIUNGI); } catch (e) {}
@@ -12356,33 +12503,91 @@ aggiornaAltezzaNav();
 // Su iOS la "versione app" e la PWA, ma il gesto Condividi → Aggiungi alla
 // schermata Home non lo scopre nessuno da solo. A chi usa l'app da Safari
 // su iPhone si mostra UNA volta un invito, congedabile per sempre.
-function suggerisciInstallazioneIos() {
+// Banner in basso per installare l'app (iPhone e Android). z-index 1500:
+// SOTTO il pulsante "Ti aiuto?" (2000), i messaggi a comparsa e tutte le
+// finestre (accesso, profilo...). Prima era 5000 e copriva la finestra di
+// accesso e il "?". Chi sta in basso sale della sua altezza (CSS
+// body.fo-ios-banner) invece di finirci sotto. Al massimo 3 aperture
+// dell'app, poi non si insiste piu.
+function mostraBannerInstalla(chiave, html, azione) {
   try {
-    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
-      || window.navigator.standalone === true;
-    if (!ios || standalone) return;
-    if (localStorage.getItem('fantaoracle_ios_invito_chiuso')) return;
-    if (document.getElementById('iosInstallBanner')) return;
+    if (localStorage.getItem(chiave + '_chiuso')) return null;
+    if (document.getElementById('iosInstallBanner')) return null;
+    const volte = (parseInt(localStorage.getItem(chiave + '_volte') || '0', 10) || 0) + 1;
+    localStorage.setItem(chiave + '_volte', String(volte));
+    if (volte > 3) { localStorage.setItem(chiave + '_chiuso', '1'); return null; }
     const b = document.createElement('div');
     b.id = 'iosInstallBanner';
-    b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:5000;'
-      + 'background:#1a1136;border:1px solid rgba(168,110,245,0.45);border-radius:12px;padding:12px 14px;'
-      + 'box-shadow:0 8px 30px rgba(0,0,0,0.5);font-size:13px;color:var(--text);line-height:1.5;display:flex;gap:10px;align-items:flex-start';
-    b.innerHTML = '<span style="font-size:20px">📲</span>'
-      + '<span style="flex:1"><strong>Installa FantaOracle</strong><br>'
-      + 'Tocca <strong>Condividi</strong> <span style="opacity:.7">(il quadrato con la freccia)</span> e poi '
-      + '<strong>Aggiungi alla schermata Home</strong>: app a schermo pieno, con la sua icona.</span>'
-      + '<button class="fo-btn fo-btn--neutro" style="flex:none;padding:6px 10px" '
-      + 'onclick="try{localStorage.setItem(\'fantaoracle_ios_invito_chiuso\',\'1\')}catch(e){};this.parentNode.remove()">OK</button>';
+    b.setAttribute('role', 'status');
+    b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:1500;'
+      + 'background:#1a1136;border:1px solid rgba(168,110,245,0.45);border-radius:12px;padding:10px 12px;'
+      + 'box-shadow:0 8px 30px rgba(0,0,0,0.5);font-size:13px;color:var(--text);line-height:1.45;display:flex;gap:10px;align-items:center';
+    b.innerHTML = '<span style="font-size:18px" aria-hidden="true">📲</span><span style="flex:1">' + html + '</span>'
+      + (azione ? '<button class="fo-btn fo-btn--oro" data-azione style="flex:none;padding:6px 10px">' + azione.etichetta + '</button>' : '')
+      + '<button class="fo-btn fo-btn--neutro" data-chiudi style="flex:none;padding:6px 10px" aria-label="Chiudi invito installazione">' + (azione ? '✕' : 'OK') + '</button>';
+    const chiudi = (perSempre) => {
+      if (perSempre) { try { localStorage.setItem(chiave + '_chiuso', '1'); } catch (e) {} }
+      b.remove();
+      document.body.classList.remove('fo-ios-banner');
+      document.body.style.removeProperty('--fo-banner-h');
+    };
+    b.querySelector('[data-chiudi]').onclick = () => chiudi(true);
+    if (azione) b.querySelector('[data-azione]').onclick = () => azione.fai(chiudi);
     document.body.appendChild(b);
-  } catch (e) {}
+    const misura = () => { if (document.contains(b)) document.body.style.setProperty('--fo-banner-h', (b.offsetHeight + 8) + 'px'); };
+    misura();
+    document.body.classList.add('fo-ios-banner');
+    window.addEventListener('resize', misura);
+    return b;
+  } catch (e) { return null; }
+}
+function appGiaInstallata() {
+  return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+    || window.navigator.standalone === true
+    || document.referrer.indexOf('android-app://') === 0;
+}
+// iPhone: la "versione app" e la PWA, ma il gesto Condividi → Aggiungi alla
+// schermata Home non lo scopre nessuno da solo. In iOS 26 (barra
+// "Compatta") Condividi sta dentro il menu ••• in basso.
+function suggerisciInstallazioneIos() {
+  if (!/iPad|iPhone|iPod/.test(navigator.userAgent) || appGiaInstallata()) return;
+  mostraBannerInstalla('fantaoracle_ios_invito',
+    '<strong>Installa FantaOracle</strong>: tocca <strong>•••</strong> (o <strong>Condividi</strong>), poi <strong>Aggiungi alla schermata Home</strong>.');
+}
+// Android (Chrome, Edge, Samsung Internet): il browser offre l'installazione
+// vera con l'evento beforeinstallprompt. Si tiene da parte e si propone
+// con un bottone. Se il browser non lo offre, resta l'APK da scaricare.
+let _promptInstallaAndroid = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  _promptInstallaAndroid = e;
+  if (document.body.classList.contains('app-ready')) suggerisciInstallazioneAndroid();
+});
+window.addEventListener('appinstalled', () => {
+  try { localStorage.setItem('fantaoracle_android_invito_chiuso', '1'); } catch (e) {}
+  const b = document.getElementById('iosInstallBanner'); if (b) b.remove();
+  document.body.classList.remove('fo-ios-banner');
+});
+function suggerisciInstallazioneAndroid() {
+  if (!/Android/i.test(navigator.userAgent) || appGiaInstallata()) return;
+  if (_promptInstallaAndroid) {
+    mostraBannerInstalla('fantaoracle_android_invito',
+      '<strong>Installa FantaOracle</strong> sul telefono: si apre a schermo pieno, con la sua icona.',
+      { etichetta: 'INSTALLA', fai: async (chiudi) => {
+          const ev = _promptInstallaAndroid; _promptInstallaAndroid = null;
+          if (!ev) { chiudi(false); return; }
+          ev.prompt();
+          let esito = null;
+          try { esito = (await ev.userChoice).outcome; } catch (e) {}
+          chiudi(esito === 'accepted');
+        } });
+  }
 }
 // Compare quando si entra davvero nell'app, non sullo splash
 const _osservaAppReady = new MutationObserver(() => {
   if (document.body.classList.contains('app-ready')) {
     _osservaAppReady.disconnect();
-    setTimeout(suggerisciInstallazioneIos, 2500);
+    setTimeout(() => { suggerisciInstallazioneIos(); suggerisciInstallazioneAndroid(); }, 2500);
   }
 });
 _osservaAppReady.observe(document.body, { attributes: true, attributeFilter: ['class'] });
@@ -16104,8 +16309,11 @@ function pagamentiAperti() {
 // Se lo costruisse il browser, chiunque potrebbe intestarlo a un altro.
 async function avviaPagamento(btnEl) {
   if (!currentUser || !currentSession) {
-    showToast('Accedi per abbonarti');
+    // Prima: messaggio "Accedi per abbonarti" che copriva il fondo della
+    // finestra. Ora la finestra si apre gia su Registrati e lo dice lei.
     if (typeof openAuthModal === 'function') openAuthModal();
+    if (typeof switchAuthTab === 'function') switchAuthTab('signup');
+    if (typeof showAuthSuccess === 'function') showAuthSuccess("Per abbonarti serve un account (gratis). Se ce l'hai già, scegli ACCEDI.");
     return;
   }
   const etichetta = btnEl ? btnEl.textContent : '';
@@ -17185,6 +17393,13 @@ function renderTrialCard() {
       + '<div class="mng-trial-sub"><strong style="color:var(--red)">' + (st.regaloScaduto ? 'Regalo terminato il ' + dataRegaloLeggibile(st.regaloScaduto) + '.' : 'Prova terminata.') + '</strong> Oracle è in pausa — previsioni e campo. Dashboard e News restano tuoi: scegli un piano qui accanto per riattivare tutto.</div>';
     return;
   }
+  if (!currentUser) {
+    // Ospite: la prova c'e davvero, ma vive solo in questo browser.
+    box.innerHTML = '<div class="mng-trial-big" style="color:var(--oracle)">' + st.daysLeft + '</div>'
+      + '<div class="mng-trial-sub"><strong>' + (st.daysLeft === 1 ? 'ultimo giorno' : 'giorni rimasti') + ' di prova, solo su questo browser.</strong> '
+      + 'Sei in modalità ospite: <a href="#" onclick="event.preventDefault();openAuthModal();switchAuthTab(\'signup\')" style="color:var(--gold)">crea un account gratis</a> per tenere rosa e prova su tutti i tuoi dispositivi.</div>';
+    return;
+  }
   box.innerHTML = '<div class="mng-trial-big" style="color:var(--oracle)">' + st.daysLeft + '</div>'
     + '<div class="mng-trial-sub"><strong>' + (st.daysLeft === 1 ? 'ultimo giorno' : 'giorni rimasti') + ' di prova completa.</strong> Oracle incluso: sfrutta il mese per testare le previsioni sulla tua lega.</div>';
 }
@@ -17209,7 +17424,7 @@ function renderPlanBanner() {
   }
   const interest = getLocalPlanInterest();
   const btn = (plan, label) => pagamentiAperti()
-    ? '<button class="mng-plan-btn" onclick="avviaPagamento(this)">Abbonati</button>'
+    ? '<button class="mng-plan-btn" onclick="avviaPagamento(this)">' + (currentUser ? 'Abbonati' : 'Crea un account per abbonarti') + '</button>'
     : (interest && interest.plan === plan
         ? '<button class="mng-plan-btn done" disabled>✓ Sei in lista</button>'
         : '<button class="mng-plan-btn" onclick="registerPlanInterest(\'' + plan + '\')">Ti avviso</button>');

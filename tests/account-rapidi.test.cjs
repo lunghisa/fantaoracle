@@ -68,3 +68,17 @@ test('Account rapidi: la chiave sopravvive alla pulizia del cambio utente e Esci
  const logout=html.slice(html.indexOf('async function doLogout()'),html.indexOf('async function doLogout()')+400);
  assert.match(logout,/localStorage\.removeItem\(ACCOUNT_RAPIDI_KEY\)/);
 });
+test('Account rapidi: le chiavi scadono (admin dopo 12 ore, gli altri dopo 14 giorni)',()=>{
+ const c=ambiente();const ora=Date.now();
+ c.localStorage.setItem(c.ACCOUNT_RAPIDI_KEY,JSON.stringify([
+  {id:'adm',is_admin:true,refresh_token:'r1',visto:ora-13*3600e3},
+  {id:'adm2',is_admin:true,refresh_token:'r2',visto:ora-11*3600e3},
+  {id:'g1',is_admin:false,refresh_token:'r3',visto:ora-15*86400e3},
+  {id:'g2',is_admin:false,refresh_token:'r4',visto:ora-13*86400e3},
+  {id:'vecchio',is_admin:false,refresh_token:'r5'}]));
+ assert.deepEqual(c.leggiAccountRapidi().map(a=>a.id),['adm2','g2','vecchio']);
+ // gli scaduti spariscono anche dal browser
+ assert.deepEqual(JSON.parse(c.localStorage.getItem(c.ACCOUNT_RAPIDI_KEY)).map(a=>a.id),['adm2','g2','vecchio']);
+ entra(c,'g2',false);c.ricordaAccountRapido();
+ assert.ok(JSON.parse(c.localStorage.getItem(c.ACCOUNT_RAPIDI_KEY)).find(a=>a.id==='g2').visto>=ora);
+});

@@ -226,8 +226,13 @@ p{margin:0}
   letter-spacing:0.12em;
 }
 .brand .name b{color:var(--oracle);font-weight:400}
-.nav .btn{display:none}
-@media(min-width:560px){.nav .btn{display:inline-flex}}
+.nav-actions{display:flex;align-items:center;gap:8px}
+/* "Accedi" sempre visibile: chi e gia cliente prima non lo trovava. Su
+   telefono "Prova gratis" diventa piu piccolo invece di sparire. */
+.nav-login{font-family:var(--font-display);font-size:15px;letter-spacing:0.08em;color:var(--text);padding:10px 12px;border-radius:999px;border:1px solid var(--border);min-height:44px;display:inline-flex;align-items:center}
+.nav-login:hover{border-color:rgba(201,162,255,0.42)}
+@media(max-width:559px){.nav .btn-sm{font-size:13px;padding:9px 12px}.brand .name{font-size:19px}}
+@media(max-width:359px){.nav .btn-sm{display:none}}
 
 /* ============ HERO ============ */
 .hero{padding:clamp(36px,9vw,72px) 0 clamp(56px,11vw,96px);text-align:center}
@@ -666,7 +671,10 @@ body::after{
       <svg viewBox="0 0 200 210" width="30" height="31" aria-hidden="true"><use href="#fo-orb"/></svg>
       <span class="name">Fanta<b>Oracle</b></span>
     </a>
-    <a class="btn btn-primary btn-sm" href="/app?signup=1">Prova gratis</a>
+    <div class="nav-actions">
+      <a class="nav-login" href="/app?accedi=1">Accedi</a>
+      <a class="btn btn-primary btn-sm" href="/app?signup=1">Prova gratis</a>
+    </div>
   </div>
 </header>
 
@@ -703,7 +711,14 @@ body::after{
          da solo. Lo script in fondo mostra questa riga solo a chi serve. -->
     <div id="iosHint" style="display:none;margin:14px auto 0;max-width:520px;padding:10px 16px;background:rgba(168,110,245,0.10);border:1px solid rgba(168,110,245,0.30);border-radius:10px;font-size:14px;color:#cbbfe8;line-height:1.5">
       📲 <strong style="color:#efe9ff">Su iPhone?</strong> Dopo la registrazione, in Safari tocca
-      <strong style="color:#efe9ff">Condividi → Aggiungi alla schermata Home</strong>: FantaOracle diventa un'app a schermo pieno.
+      <strong style="color:#efe9ff">•••</strong> (o <strong style="color:#efe9ff">Condividi</strong>) <strong style="color:#efe9ff">→ Aggiungi alla schermata Home</strong>: FantaOracle diventa un'app a schermo pieno.
+    </div>
+    <!-- Solo su Android: installazione vera dal browser (se lo offre) e
+         in alternativa l'APK. Lo script in fondo la mostra solo a chi serve. -->
+    <div id="androidHint" style="display:none;margin:14px auto 0;max-width:520px;padding:10px 16px;background:rgba(168,110,245,0.10);border:1px solid rgba(168,110,245,0.30);border-radius:10px;font-size:14px;color:#cbbfe8;line-height:1.5">
+      📲 <strong style="color:#efe9ff">Su Android?</strong>
+      <span id="androidHintPwa" style="display:none">Installa FantaOracle come app: <button type="button" id="androidInstallBtn" class="btn btn-ghost btn-sm" style="display:inline-flex;margin:6px 4px 2px">Installa l'app</button><br></span>
+      Oppure <a href="/fantaoracle.apk" download style="color:#efe9ff;text-decoration:underline">scarica l'APK</a> (il telefono chiederà di consentire l'installazione da questa fonte).
     </div>
 
     <div class="trust" data-reveal style="--d:320ms">
@@ -816,7 +831,7 @@ body::after{
       <h2 style="margin-top:16px">In tasca, <em style="font-style:normal;color:var(--oracle)">ogni domenica</em></h2>
       <p class="lead">L'Oracle ti segue dove serve: allo stadio, sul divano, cinque minuti prima del blocco formazioni.</p>
       <ul class="bullets">
-        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span><b>Installazione in un tap</b> — APK Android o PWA dal browser, senza store.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span><b>Installazione in un tap</b> — <a href="/fantaoracle.apk" download style="text-decoration:underline">APK Android</a> o PWA dal browser, senza store.</span></li>
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span><b>Si aggiorna da sola</b> — nuovi voti e news senza fare nulla.</span></li>
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span><b>Pensata per il pollice</b> — formazione consigliata in una schermata sola.</span></li>
       </ul>
@@ -934,6 +949,21 @@ body::after{
     var ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
     var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
     if (ios && !standalone) { var h = document.getElementById('iosHint'); if (h) h.style.display = ''; }
+    var android = /Android/i.test(navigator.userAgent);
+    if (android && !standalone) { var a = document.getElementById('androidHint'); if (a) a.style.display = ''; }
+    // Se il browser offre l'installazione vera, compare il bottone.
+    var promptAndroid = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault(); promptAndroid = e;
+      var p = document.getElementById('androidHintPwa'); if (p) p.style.display = '';
+      var a2 = document.getElementById('androidHint'); if (a2) a2.style.display = '';
+    });
+    var b = document.getElementById('androidInstallBtn');
+    if (b) b.addEventListener('click', function () {
+      if (!promptAndroid) return;
+      promptAndroid.prompt();
+      promptAndroid.userChoice.then(function () { promptAndroid = null; var p = document.getElementById('androidHintPwa'); if (p) p.style.display = 'none'; }).catch(function () {});
+    });
   } catch (e) {}
 </script>
 </body>
