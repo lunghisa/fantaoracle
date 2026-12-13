@@ -388,6 +388,7 @@
     margin: 0 2px;
   }
   .tagline-payoff {
+    white-space: nowrap; /* "TU VINCI!" non si spezza piu in due righe */
     color: var(--gold);
     font-weight: 500;
     letter-spacing: 6px;
@@ -410,7 +411,7 @@
     border: 1px solid rgba(245,197,66,0.55);
     border-radius: 8px;
     cursor: pointer;
-    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
     transition: all 0.3s ease;
     opacity: 0;
     animation: fadeUp 1s 1.8s forwards;
@@ -453,6 +454,12 @@
     body.fo-ios-banner .toast { bottom: calc(76px + var(--fo-banner-h, 0px) + env(safe-area-inset-bottom, 0px)); }
     body.fo-ios-banner .toast:not(.show) { transform: translateY(calc(100% + 90px + var(--fo-banner-h, 0px) + env(safe-area-inset-bottom, 0px))); }
   }
+  /* Telefono: il "?" tondo copriva pezzi di pagina (prezzo, modulo). Mentre
+     si scorre verso il basso si fa da parte, e torna appena si risale, in
+     cima o in fondo alla pagina. Il pannello aperto non viene mai nascosto. */
+  @media (max-width: 699px) {
+    body.fo-fab-via #supportToggle[aria-expanded="false"] { transform: translateY(150%); opacity: 0; pointer-events: none; }
+  }
   /* Schermi bassi (telefono in orizzontale, iPhone SE): sfera, logo e
      bottone non ci stavano piu in altezza e ACCEDI finiva sotto il bordo,
      senza modo di scorrere. Qui tutto si rimpicciolisce in base
@@ -472,7 +479,7 @@
   .profile-modal {
     position: fixed; inset: 0;
     background: rgba(0,0,0,0.78);
-    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     display: none;
     align-items: flex-start;
     justify-content: center;
@@ -764,7 +771,7 @@
   .auth-modal {
     position: fixed; inset: 0;
     background: rgba(5,8,15,0.94);
-    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
     z-index: 5000;
     display: none;
     /* flex-start + margin:auto sulla card (sotto): centrata quando c'e
@@ -1160,7 +1167,7 @@
        nel tono della scheda, senno il contenuto si vede scorrere sotto. */
     position: sticky; top: var(--nav-h, 96px); z-index: 60;
     background: rgba(18,11,36,0.96);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   }
   /* Bottone che ha gia eseguito: opaco finche non cambia qualcosa nei
      form. E la certezza visiva del "l'ho gia caricato" — richiesta di
@@ -1711,7 +1718,7 @@
   nav {
     position: sticky; top: 0; z-index: 100;
     background: rgba(10,7,20,0.9);
-    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--border);
     padding: 0 24px;
     display: flex; align-items: center; justify-content: space-between;
@@ -1734,7 +1741,7 @@
     top: calc(60px + env(safe-area-inset-top, 0px));
     z-index: 99;
     background: rgba(10,7,20,0.85);
-    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--border);
     padding: 8px 24px;
     display: flex; align-items: center; gap: 14px;
@@ -1788,14 +1795,16 @@
     display: inline-flex; align-items: center; gap: 7px;
   }
   .nav-tab:hover { color: var(--text); background: var(--surface2); }
-  .nav-tab.active { color: var(--gold); background: rgba(245,197,66,0.1); }
+  .nav-tab.active { color: var(--gold); background: rgba(245,197,66,0.1); box-shadow: inset 0 -2px 0 var(--gold); }
   /* Oracle e la sezione per cui si paga: deve vedersi anche quando non e
      quella aperta, non solo al passaggio del mouse. Il contorno e un
      box-shadow inset e non un bordo vero, cosi questa linguetta non cambia
      dimensione rispetto alle altre e la barra non si scompone. */
+  /* 13/12: senza sfondo pieno quando non e aperta. Prima sembrava sempre
+     selezionata e sulla barra desktop si vedevano due schede accese. */
   .nav-tab.tab-oracle {
     color: #c9a6ff; font-weight: 600;
-    background: rgba(168,110,245,0.12);
+    background: transparent;
     box-shadow: inset 0 0 0 1px rgba(168,110,245,0.30);
   }
   .nav-tab.tab-oracle:hover {
@@ -1846,7 +1855,7 @@
     left: 0; right: 0; bottom: 0;
     z-index: 200;
     background: rgba(10,7,20,0.96);
-    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
     border-top: 1px solid var(--border);
     padding: 6px 4px;
     padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
@@ -2935,7 +2944,7 @@
        appena sotto la barra titolo (99), sopra le card. */
     position: sticky; top: var(--nav-h, 96px); z-index: 98;
     background: rgba(10,7,20,0.92);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     padding: 10px 0;
   }
   /* Mobile: una sola riga a scorrimento orizzontale */
@@ -2999,7 +3008,7 @@
     font-size: 11px; font-weight: 800;
     letter-spacing: 1.2px; z-index: 2;
     text-transform: uppercase;
-    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
   }
   .cat-formazioni { background: rgba(245,197,66,0.85); color: #000; }
   .cat-infortuni { background: #c93a3d; color: #fff; } /* 5:1 col bianco (audit 12/12) */
@@ -3113,7 +3122,8 @@
     border-radius: 8px;
     padding: 12px 18px;
     font-size: 13px; color: var(--oracle);
-    transform: translateX(120%);
+    /* 120% + 40px: una scatola vuota e stretta non spunta piu dal bordo. */
+    transform: translateX(calc(120% + 40px));
     transition: transform 0.3s ease, opacity 0.3s ease;
     z-index: 9999;
     max-width: 340px;
@@ -3953,7 +3963,7 @@ body::before { opacity:.2; }
 .oracle-hero-stat { text-align:left; padding-left:16px; border-left:1px solid var(--border); min-width:0; }
 .oracle-hero-stat .ohs-val { font-size:42px; }
 #oracleHeroStats>div:last-child:not(.oracle-hero-stat) { grid-column:1/-1; }
-.bottom-nav { background:#100d19f5; border-top:1px solid #b697ef25; backdrop-filter:blur(20px); }
+.bottom-nav { background:#100d19f5; border-top:1px solid #b697ef25; -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px); }
 .bottom-nav-tab .bn-orb { background:#241930; box-shadow:none; border:1px solid #b697ef40; }
 .bottom-nav-tab.bn-oracle.active .bn-orb { background:var(--gold); color:#231a0c; box-shadow:0 0 16px #e9c97820; }
 @media (min-width:900px) { .field-wrap { flex:1.7 1 0; max-width:none; } .field-sidebar { flex:1 1 0; min-width:300px; } }
@@ -4100,7 +4110,7 @@ body::before { opacity:.2; }
       </div>
       <div class="auth-field">
         <label class="auth-label" for="loginPassword">Password</label>
-        <input class="auth-input" type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password" aria-required="true" aria-describedby="loginPasswordErr authError">
+        <input class="auth-input" type="password" id="loginPassword" placeholder="La tua password" autocomplete="current-password" aria-required="true" aria-describedby="loginPasswordErr authError">
         <div class="auth-field-error" id="loginPasswordErr"></div>
       </div>
       <button type="submit" class="auth-submit" id="loginSubmit">ACCEDI →</button>
@@ -4121,7 +4131,7 @@ body::before { opacity:.2; }
       </div>
       <div class="auth-field">
         <label class="auth-label" for="signupPassword">Password (min 8 caratteri)</label>
-        <input class="auth-input" type="password" id="signupPassword" placeholder="••••••••" autocomplete="new-password" aria-required="true" aria-describedby="signupPasswordErr authError">
+        <input class="auth-input" type="password" id="signupPassword" placeholder="Almeno 8 caratteri" autocomplete="new-password" aria-required="true" aria-describedby="signupPasswordErr authError">
         <div class="auth-field-error" id="signupPasswordErr"></div>
       </div>
       <button type="submit" class="auth-submit" id="signupSubmit">CREA ACCOUNT →</button>
@@ -4194,11 +4204,11 @@ body::before { opacity:.2; }
       <div id="profilePasswordEditor">
         <div class="profile-field">
           <label class="profile-label">Nuova password</label>
-          <input class="profile-input" type="password" id="profilePassNew" placeholder="••••••••" autocomplete="new-password">
+          <input class="profile-input" type="password" id="profilePassNew" placeholder="Almeno 8 caratteri" autocomplete="new-password">
         </div>
         <div class="profile-field">
           <label class="profile-label">Conferma nuova password</label>
-          <input class="profile-input" type="password" id="profilePassConfirm" placeholder="••••••••" autocomplete="new-password">
+          <input class="profile-input" type="password" id="profilePassConfirm" placeholder="Ripeti la nuova password" autocomplete="new-password">
         </div>
         <button class="profile-btn secondary" id="profilePasswordBtn" onclick="saveProfilePassword()">Aggiorna password</button>
       </div>
@@ -4323,7 +4333,7 @@ body::before { opacity:.2; }
     </div>
     <button class="user-menu-item" id="userMenuProfileBtn" onclick="openProfileModal()"><svg class="ico"><use href="#ico-user"/></svg> <span>Profilo</span></button>
     <button class="user-menu-item" id="userMenuAdminBtn" style="display:none" onclick="showPage('admin', document.getElementById('tab-admin'))"><svg class="ico"><use href="#ico-gear"/></svg> <span>Admin Panel</span></button>
-    <button class="user-menu-item" onclick="alert('Le tue leghe sono sincronizzate automaticamente nel cloud.')"><svg class="ico"><use href="#ico-cloud"/></svg> <span>Sincronizzazione cloud</span></button>
+    <button class="user-menu-item" onclick="document.getElementById('userMenu').classList.remove('show');showToast('☁️ Le tue leghe si salvano da sole nel cloud: le ritrovi su ogni dispositivo con questo account.', 'info')"><svg class="ico"><use href="#ico-cloud"/></svg> <span>Sincronizzazione cloud</span></button>
     <div id="userMenuAccounts"></div>
     <button class="user-menu-item danger" onclick="doLogout()"><svg class="ico"><use href="#ico-logout"/></svg> <span>Esci</span></button>
   </div>
@@ -5591,10 +5601,45 @@ function registerLeagueFromUpload(suggestedName, suggestedId) {
   return id;
 }
 
-function renameLeague(leagueId) {
+// Finestre dell'app al posto di confirm()/prompt() del browser: quelle di
+// sistema sono grezze, nell'app installata su iPhone sembrano un errore e
+// Chrome a volte le salta rispondendo subito "no". Restituiscono una
+// Promise: true/false per la conferma, il testo (o null) per la domanda.
+function finestraDomanda({ titolo, testo, valore, ok, annulla, pericolo }) {
+  return new Promise(risolvi => {
+    const vecchia = document.getElementById('foDomandaModal'); if (vecchia) vecchia.remove();
+    const m = document.createElement('div');
+    m.id = 'foDomandaModal';
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:5700;display:flex;align-items:flex-start;justify-content:center;padding:20px;overflow-y:auto';
+    const conCampo = typeof valore === 'string';
+    m.innerHTML = '<div style="margin:auto;background:#160f2c;border:1px solid rgba(168,110,245,0.3);border-radius:18px;padding:24px;max-width:440px;width:100%">'
+      + '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:22px;letter-spacing:2px;color:' + (pericolo ? 'var(--red)' : 'var(--oracle)') + '">' + escapeHtmlSafe(titolo || '') + '</div>'
+      + (testo ? '<div style="font-size:14px;color:var(--text);line-height:1.55;margin-top:8px">' + escapeHtmlSafe(testo) + '</div>' : '')
+      + (conCampo ? '<input id="foDomandaCampo" class="auth-input" type="text" maxlength="60" style="width:100%;margin-top:14px" aria-label="' + escapeHtmlSafe(titolo || '') + '">' : '')
+      + '<div style="display:flex;gap:10px;margin-top:18px">'
+      + '<button type="button" class="fo-btn fo-btn--neutro" data-no style="flex:1">' + escapeHtmlSafe(annulla || 'Annulla') + '</button>'
+      + '<button type="button" class="fo-btn ' + (pericolo ? 'fo-btn--rosso' : 'fo-btn--oro') + '" data-si style="flex:2;font-family:\'Bebas Neue\',sans-serif;letter-spacing:2px' + (pericolo ? ';background:var(--red);color:#fff' : '') + '">' + escapeHtmlSafe(ok || 'OK') + '</button>'
+      + '</div></div>';
+    const campo = () => document.getElementById('foDomandaCampo');
+    const fine = (v) => { m.remove(); risolvi(v); };
+    m.querySelector('[data-no]').onclick = () => fine(conCampo ? null : false);
+    m.querySelector('[data-si]').onclick = () => fine(conCampo ? campo().value : true);
+    m.addEventListener('click', e => { if (e.target === m) fine(conCampo ? null : false); });
+    document.body.appendChild(m);
+    if (conCampo) {
+      const c = campo(); c.value = valore;
+      c.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fine(c.value); } });
+      setTimeout(() => { c.focus(); c.select(); }, 60);
+    }
+  });
+}
+function chiediConferma(titolo, testo, opz) { return finestraDomanda(Object.assign({ titolo, testo }, opz || {})); }
+function chiediTesto(titolo, valore, opz) { return finestraDomanda(Object.assign({ titolo, valore: valore || '' }, opz || {})); }
+
+async function renameLeague(leagueId) {
   const lg = leagues.find(l => l.id === leagueId);
   if (!lg) return;
-  const next = prompt('Nuovo nome della lega:', lg.name);
+  const next = await chiediTesto('Nuovo nome della lega', lg.name, { ok: 'Rinomina' });
   if (next === null) return;
   const clean = next.trim();
   if (!clean) { showToast('⚠️ Nome non valido'); return; }
@@ -5674,7 +5719,7 @@ async function deleteLeague(leagueId) {
   // "La mia lega" fantasma senza cestino, vista sul secondo account.
   const lg = leagues.find(l => l.id === leagueId);
   if (!lg) return;
-  if (!confirm(`Eliminare la lega "${lg.name}"? Verrà persa la rosa associata. (Il calendario resta.)`)) return;
+  if (!(await chiediConferma('Eliminare la lega?', `"${lg.name}": verrà persa la rosa associata. Il calendario resta.`, { ok: 'Elimina', pericolo: true }))) return;
   // Il cloud per primo. Se non riesco la lascio anche in locale: farla
   // sparire e vederla tornare al refresh e peggio che dire subito perche non
   // si puo.
@@ -5952,9 +5997,9 @@ function updateLeagueBanner() {
 }
 
 // Permette di rinominare la lega cliccando sulla pill
-function editLeagueName() {
+async function editLeagueName() {
   const current = getLeagueName();
-  const next = prompt('Nome della tua lega:', current);
+  const next = await chiediTesto('Nome della tua lega', current, { ok: 'Rinomina' });
   if (next === null) return; // annullato
   const clean = next.trim();
   if (!clean) {
@@ -5981,7 +6026,7 @@ function confirmOverwriteLeague(file) {
   
   const modal = document.createElement('div');
   modal.id = 'overwriteLeagueModal';
-  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);backdrop-filter:blur(10px);z-index:5500;display:flex;align-items:center;justify-content:center;padding:20px;animation:fadeIn 0.25s ease';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);-webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);z-index:5500;display:flex;align-items:center;justify-content:center;padding:20px;animation:fadeIn 0.25s ease';
   modal.innerHTML = `
     <div style="background:#160f2c;border:1px solid rgba(245,161,66,0.4);border-radius:18px;padding:28px;max-width:440px;width:100%;animation:slideUp 0.3s ease">
       <div style="font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:3px;color:#f5a142;margin-bottom:4px">⚠️ AGGIORNARE LA LEGA?</div>
@@ -6039,7 +6084,7 @@ function showImportWrongFileTypeDialog(playersCount) {
   if (existing) existing.remove();
   const modal = document.createElement('div');
   modal.id = 'wrongFileTypeModal';
-  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);backdrop-filter:blur(10px);z-index:5500;display:flex;align-items:center;justify-content:center;padding:20px;animation:fadeIn 0.25s ease';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);-webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);z-index:5500;display:flex;align-items:center;justify-content:center;padding:20px;animation:fadeIn 0.25s ease';
   const adminCta = isAdmin
     ? `<button class="fo-btn fo-btn--oro" onclick="document.getElementById('wrongFileTypeModal').remove();showPage('admin', document.getElementById('tab-admin'))" style="flex:1;font-family:'Bebas Neue',sans-serif;letter-spacing:2px">VAI AD ADMIN PANEL</button>`
     : '';
@@ -6074,7 +6119,7 @@ function openImportHelpModal() {
   if (existing) { existing.remove(); return; }
   const modal = document.createElement('div');
   modal.id = 'importHelpModal';
-  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);backdrop-filter:blur(10px);z-index:5500;display:flex;align-items:center;justify-content:center;padding:20px;animation:fadeIn 0.25s ease';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);-webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);z-index:5500;display:flex;align-items:center;justify-content:center;padding:20px;animation:fadeIn 0.25s ease';
   modal.innerHTML = `
     <div style="background:#160f2c;border:1px solid rgba(168,110,245,0.3);border-radius:18px;padding:28px;max-width:520px;width:100%;max-height:85vh;overflow-y:auto;animation:slideUp 0.3s ease">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px">
@@ -6479,7 +6524,7 @@ function mostraConfermaImportLeghe() {
   const elenco = (titolo, nomi, colore) => nomi.length ? '<div style="margin-top:8px"><strong style="color:' + colore + '">' + titolo + ':</strong> ' + nomi.map(escapeHtml).join(', ') + '</div>' : '';
   const modal = document.createElement('div');
   modal.id = 'importLegheModal';
-  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);backdrop-filter:blur(10px);z-index:5600;display:flex;align-items:center;justify-content:center;padding:20px';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);-webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);z-index:5600;display:flex;align-items:center;justify-content:center;padding:20px';
   modal.innerHTML = '<div style="background:#160f2c;border:1px solid rgba(168,110,245,0.3);border-radius:18px;padding:26px;max-width:520px;width:100%;max-height:85vh;overflow-y:auto">'
     + '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:22px;letter-spacing:2px;color:var(--oracle)">ROSE LETTE DA LEGHE FANTACALCIO</div>'
     + '<div style="font-size:13px;color:var(--text);line-height:1.6;margin-top:10px">Lega <strong>' + escapeHtml(lega.name) + '</strong>: ' + dati.squadre.length + ' squadre, ' + totale + ' giocatori.'
@@ -8432,7 +8477,7 @@ function applyOracleFormation() {
   oracleState.manualModulo = null;
   if (currentMode !== 'oracle') {
     setMode('oracle');
-    if (currentMode !== 'oracle') return; // rosa vuota
+    if (currentMode !== 'oracle') { showToast('⚠️ Carica prima la tua rosa per attivare l\'Oracolo'); return; } // rosa vuota
   } else {
     runOracleEngine(true);
   }
@@ -9565,7 +9610,7 @@ function openLeagueTeamPicker() {
   overlay.style.cssText = `
     position: fixed; inset: 0;
     background: rgba(0,0,0,0.88);
-    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     z-index: 4500;
     display: flex; align-items: center; justify-content: center;
     padding: 20px;
@@ -9728,7 +9773,7 @@ function openListinoDialog() {
   overlay.style.cssText = `
     position: fixed; inset: 0;
     background: rgba(0,0,0,0.85);
-    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
     z-index: 4000;
     display: flex; align-items: center; justify-content: center;
     padding: 20px;
@@ -10888,7 +10933,7 @@ document.addEventListener('keydown', (e) => {
 // riconosce quando compaiono e si sistemano tutte allo stesso modo.
 // Esc = premere il pulsante "di uscita" (il primo neutro: Annulla, Non ora,
 // Chiudi), cosi succede esattamente quello che farebbe il dito.
-const FINESTRE_AL_VOLO = ['importHelpModal', 'wrongFileTypeModal', 'overwriteLeagueModal', 'importLegheModal', 'fileLegheSheet', 'regaloSheet'];
+const FINESTRE_AL_VOLO = ['foDomandaModal', 'importHelpModal', 'wrongFileTypeModal', 'overwriteLeagueModal', 'importLegheModal', 'fileLegheSheet', 'regaloSheet'];
 const _finestraFocusPrima = new WeakMap();
 function finestraAlVoloAperta() {
   const aperte = FINESTRE_AL_VOLO.map(id => document.getElementById(id)).filter(Boolean);
@@ -11425,7 +11470,8 @@ async function doSignup() {
   if (!password) segna('signupPassword', 'scegli una password');
   else if (password.length < 8) segna('signupPassword', 'la password deve avere almeno 8 caratteri');
   if (problemi.length) {
-    const t = problemi.join('; ');
+    // Il dettaglio sta gia sotto ogni campo: in cima basta un riepilogo.
+    const t = problemi.length > 1 ? 'controlla i campi evidenziati' : problemi[0];
     showAuthError(t.charAt(0).toUpperCase() + t.slice(1) + '.');
     segnaCampiErrati(campi);
     return;
@@ -12583,6 +12629,18 @@ function suggerisciInstallazioneAndroid() {
         } });
   }
 }
+// "?" che si fa da parte mentre si scorre in giu (vedi CSS fo-fab-via).
+(function () {
+  let ultimo = 0;
+  window.addEventListener('scroll', () => {
+    const y = window.scrollY || 0;
+    if (y > ultimo + 6 && y > 120) document.body.classList.add('fo-fab-via');
+    else if (y < ultimo - 6 || y <= 120) document.body.classList.remove('fo-fab-via');
+    // in fondo alla pagina torna visibile: li non copre piu niente di nuovo
+    if (window.innerHeight + y >= document.documentElement.scrollHeight - 4) document.body.classList.remove('fo-fab-via');
+    ultimo = y;
+  }, { passive: true });
+})();
 // Compare quando si entra davvero nell'app, non sullo splash
 const _osservaAppReady = new MutationObserver(() => {
   if (document.body.classList.contains('app-ready')) {
