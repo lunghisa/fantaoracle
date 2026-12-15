@@ -6150,6 +6150,12 @@ function openImportHelpModal() {
         Legge le rose che hai davanti e le porta qui.
         <div style="margin-top:10px"><a id="lettoreLegheLink" href="#" onclick="event.preventDefault();showToast('Trascinami nella barra dei preferiti, poi usami sulla pagina Rose di Leghe Fantacalcio')" style="display:inline-block;padding:8px 14px;border-radius:8px;background:var(--gold);color:#1a1300;font-weight:700;text-decoration:none;cursor:grab">⚡ Aggiorna FantaOracle</a></div>
       </div>
+      <div style="margin-top:14px;padding:14px;background:rgba(245,197,66,0.06);border:1px solid rgba(245,197,66,0.25);border-radius:10px;font-size:13px;color:var(--text);line-height:1.6">
+        <strong style="color:var(--gold)">⚡ La formazione che schieri, da computer.</strong> Per confrontare nel tempo i tuoi punti con quelli dell'Oracle:
+        trascina anche questo pulsante nei preferiti. Dopo la consegna, apri su Leghe Fantacalcio <strong>la partita della tua squadra</strong> in quella giornata e premilo:
+        legge titolari, panchina e modulo che hai schierato e li salva qui.
+        <div style="margin-top:10px"><a id="lettoreFormazioneLink" href="#" onclick="event.preventDefault();showToast('Trascinami nella barra dei preferiti, poi usami sulla pagina della tua partita su Leghe Fantacalcio')" style="display:inline-block;padding:8px 14px;border-radius:8px;background:var(--gold);color:#1a1300;font-weight:700;text-decoration:none;cursor:grab">⚡ Formazione a FantaOracle</a></div>
+      </div>
       <button class="fo-btn fo-btn--oro" onclick="document.getElementById('importHelpModal').remove();document.getElementById('listinoUploadInput').click()" style="width:100%;margin-top:18px;font-family:'Bebas Neue',sans-serif;letter-spacing:2px">
         HO CAPITO · CARICA FILE
       </button>
@@ -6157,6 +6163,7 @@ function openImportHelpModal() {
   `;
   document.body.appendChild(modal);
   try { document.getElementById('lettoreLegheLink').setAttribute('href', segnalibroLettoreLeghe()); } catch (e) {}
+  try { document.getElementById('lettoreFormazioneLink').setAttribute('href', segnalibroLettoreFormazione()); } catch (e) {}
   modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
 }
 
@@ -6670,6 +6677,270 @@ function segnalibroLettoreLeghe() {
 // l'utente passi dalla schermata iniziale l'indirizzo puo cambiare.
 try { raccogliImportLegheDaUrl(); } catch (e) {}
 
+// ============================================================
+// FORMAZIONE SCHIERATA DA LEGHE FANTACALCIO (segnalibro, 15/12/2026)
+// ------------------------------------------------------------
+// La formazione Sacha la schiera su Leghe Fantacalcio, non qui: lo storico
+// sapeva solo cosa consigliava l'Oracle, quindi "chi fa meglio tra te e
+// l'Oracle" si misurava a mano con le foto. Stessa strada delle rose: un
+// segnalibro (lettoreFormazione) gira sulla pagina della PARTITA della lega,
+// gia aperta e loggata, legge le due formazioni che la pagina mostra e apre
+// FantaOracle con i dati nel frammento #formazione=... (non arriva a nessun
+// server). Qui l'app tiene la squadra dell'utente e la salva nello stato
+// Oracle della lega, sotto oracleState.schierate[giornata]; la misura del
+// martedi (📐) la confronta con l'Oracle.
+// La pagina partita (leghe.fantacalcio.it/<lega>/view/competition/<id>/round/<n>?i=<k>)
+// mette i giocatori in <ui-match-player data-player-id>, con data-role, nome
+// in .truncate; prima la riga dei titolari (casa, poi trasferta), poi
+// "Panchina". Struttura presa da chi l'ha documentata a novembre 2026, NON
+// vista da qui (pagina dietro login): per questo il segnalibro manda i
+// giocatori quasi grezzi e la ricostruzione sta qui, dove si puo provare.
+// ============================================================
+
+// IL LETTORE. Come lettoreLeghe: non gira mai nell'app, diventa il testo di
+// un segnalibro. Deve bastare a se stesso. Legge solo cio che la pagina
+// mostra, non chiama servizi di Fantacalcio.
+function lettoreFormazione(origine) {
+  (() => {
+    const alias = location.pathname.split('/')[1];
+    if (location.hostname !== 'leghe.fantacalcio.it' || !alias || alias === 'login') { alert('FantaOracle: apri prima la tua lega su leghe.fantacalcio.it, poi premi di nuovo.'); return; }
+    const box = document.querySelector('ui-match-players');
+    const tutti = box ? [...box.querySelectorAll('ui-match-player[data-player-id]')] : [];
+    if (!tutti.length) { alert('FantaOracle: qui non vedo una partita con le formazioni. Apri la partita della tua squadra in quella giornata (Calendario della lega, poi la tua partita) e premi di nuovo. Le formazioni si vedono dopo la consegna.'); return; }
+    const pulito = s => String(s || '').replace(/\s+/g, ' ').trim();
+    const segno = [...box.querySelectorAll('*')].find(e => e.children.length === 0 && pulito(e.textContent) === 'Panchina');
+    const colonne = [];
+    const giocatori = tutti.map(e => {
+      const interno = e.querySelector('[data-role]');
+      const ruolo = e.getAttribute('data-role') || (interno ? interno.getAttribute('data-role') : '');
+      const nome = e.querySelector('.truncate');
+      let c = colonne.indexOf(e.parentElement);
+      if (c < 0) { colonne.push(e.parentElement); c = colonne.length - 1; }
+      const dopo = segno ? !!(segno.compareDocumentPosition(e) & 4) : false;
+      return [e.getAttribute('data-player-id'), ruolo || '', nome ? pulito(nome.textContent) : '', /\bopacity-50\b/.test(e.className || '') ? 1 : 0, dopo ? 1 : 0, c];
+    });
+    const vetrina = document.querySelector('ui-match-showcase');
+    const squadre = vetrina ? [...vetrina.querySelectorAll('span[nz-tooltip]')].map(e => pulito(e.textContent)).filter(Boolean).slice(0, 2) : [];
+    const moduli = vetrina ? (pulito(vetrina.textContent).match(/[3-6]-[1-6]-[1-4](?:-[1-4])?(?!\d)/g) || []).slice(0, 2) : [];
+    const turno = (location.pathname.match(/\/round\/(\d+)/) || [])[1] || '';
+    const g = (pulito(document.body.innerText).match(/(\d{1,2})\s*[ªa°]\s*giornata\s+(?:di\s+)?serie\s*a/i) || [])[1] || '';
+    const dati = { v: 1, lega: alias, letto: Date.now(), url: location.pathname + location.search, turno, g, panchina: !!segno, squadre, moduli, giocatori };
+    const testo = btoa(unescape(encodeURIComponent(JSON.stringify(dati))));
+    window.open(origine + '/app#formazione=' + encodeURIComponent(testo), '_blank');
+  })();
+}
+function segnalibroLettoreFormazione() {
+  return 'javascript:' + encodeURIComponent('(' + lettoreFormazione.toString() + ')(' + JSON.stringify(location.origin) + ');');
+}
+
+// Dati dal frammento #formazione=... null = non c'e, undefined = guasto.
+function decodificaImportFormazione(frammento) {
+  const m = /^#?formazione=(.+)$/.exec(String(frammento || ''));
+  if (!m) return null;
+  try {
+    const dati = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
+    if (!dati || dati.v !== 1 || typeof dati.lega !== 'string' || !Array.isArray(dati.giocatori) || !dati.giocatori.length) return undefined;
+    if (!dati.giocatori.every(x => Array.isArray(x) && x.length >= 6)) return undefined;
+    return dati;
+  } catch (e) { return undefined; }
+}
+
+// Dai giocatori in ordine di pagina alle due squadre: titolari prima di
+// "Panchina", una colonna per squadra (casa prima). Se le colonne non si
+// riconoscono (pagina cambiata) si ripiega sull'ordine: i primi 11 di casa,
+// gli altri 11 in trasferta. La panchina si divide per colonne quando ce ne
+// sono due; altrimenti resta comune e la si filtra poi con la rosa.
+function squadreDaPartita(dati) {
+  const voce = x => ({ id: String(x[0] || ''), role: String(x[1] || '').toUpperCase(), nome: String(x[2] || ''), uscito: !!x[3], col: x[5] });
+  const tit = dati.giocatori.filter(x => !x[4]).map(voce);
+  const pan = dati.giocatori.filter(x => x[4]).map(voce);
+  const gruppi = lista => { const ordine = []; const per = new Map(); lista.forEach(v => { if (!per.has(v.col)) { per.set(v.col, []); ordine.push(v.col); } per.get(v.col).push(v); }); return ordine.map(c => per.get(c)); };
+  const avvisi = [];
+  if (!dati.panchina) avvisi.push('non trovo la riga "Panchina": tutti letti come titolari');
+  let gt = gruppi(tit);
+  if (gt.length !== 2 || gt.some(g => g.length !== 11)) {
+    if (tit.length === 22) { gt = [tit.slice(0, 11), tit.slice(11)]; }
+    else { avvisi.push(tit.length + ' titolari letti invece di 22'); gt = [tit.slice(0, Math.min(11, tit.length)), tit.slice(11)]; }
+  }
+  const gp = gruppi(pan);
+  const divisa = gp.length === 2;
+  const squadra = i => ({
+    nome: (dati.squadre && dati.squadre[i]) || (i === 0 ? 'Casa' : 'Trasferta'),
+    modulo: (dati.moduli && dati.moduli[i]) || '',
+    titolari: gt[i] || [],
+    panchina: divisa ? gp[i] : pan,
+  });
+  return { squadre: [squadra(0), squadra(1)], panchinaDivisa: divisa, avvisi };
+}
+
+// Un giocatore letto → giocatore della MIA rosa. Prima il nome (Leghe e
+// listone usano la stessa forma breve, "Martinez L."), poi il codice
+// Fantacalcio, poi il cognome se unico nella rosa. Fuori rosa → null.
+function abbinaAllaRosa(letto, rosa, nomePerCodice) {
+  const n = rosterNormalizeName;
+  const chiave = n(String(letto.nome || '').replace(/\s*\*+\s*$/, ''));
+  let p = chiave ? rosa.find(r => n(r.name) === chiave) : null;
+  if (!p && letto.id && nomePerCodice && nomePerCodice.has(letto.id)) {
+    const k = n(nomePerCodice.get(letto.id));
+    p = rosa.find(r => n(r.name) === k) || null;
+  }
+  if (!p && chiave) {
+    const parole = String(letto.nome || '').split(/\s+/).filter(w => w.replace(/\./g, '').length > 2);
+    const cognome = parole.length ? n(parole[0]) : '';
+    const cand = cognome.length >= 4 ? rosa.filter(r => n(r.name).startsWith(cognome) || n(r.name).includes(cognome)) : [];
+    if (cand.length === 1) p = cand[0];
+  }
+  return p || null;
+}
+
+// Quale delle due squadre e la mia, e la mia formazione con le chiavi dello
+// storico (rosterNormalizeName del nome nel listone, come i voti).
+// mia = nome della mia fantasquadra in FantaOracle (puo mancare: decide la rosa).
+function formazioneMiaDaPartita(dati, rosa, mia, nomePerCodice) {
+  const { squadre, panchinaDivisa, avvisi } = squadreDaPartita(dati);
+  const n = rosterNormalizeName;
+  const quanti = sq => sq.titolari.filter(x => abbinaAllaRosa(x, rosa, nomePerCodice)).length;
+  let i = mia ? squadre.findIndex(sq => n(sq.nome) === n(mia)) : -1;
+  if (i < 0) {
+    const a = quanti(squadre[0]), b = quanti(squadre[1]);
+    i = a === b ? -1 : (a > b ? 0 : 1);
+  }
+  if (i < 0) return { trovata: false, avvisi, squadre: squadre.map(s => s.nome) };
+  const sq = squadre[i];
+  const sconosciuti = [];
+  const traduci = lista => lista.map(x => {
+    const p = abbinaAllaRosa(x, rosa, nomePerCodice);
+    if (!p) { sconosciuti.push(x.nome || ('#' + x.id)); return { key: n(x.nome), role: x.role, name: x.nome || ('#' + x.id), fuoriRosa: true }; }
+    return { key: n(p.name), role: p.role || x.role, name: p.name };
+  });
+  const titolari = traduci(sq.titolari);
+  // Panchina comune (colonne non riconosciute): solo chi e nella mia rosa.
+  const panchina = panchinaDivisa ? traduci(sq.panchina)
+    : sq.panchina.map(x => ({ x, p: abbinaAllaRosa(x, rosa, nomePerCodice) })).filter(o => o.p).map(o => ({ key: n(o.p.name), role: o.p.role || o.x.role, name: o.p.name }));
+  if (titolari.length !== 11) avvisi.push('la tua formazione ha ' + titolari.length + ' titolari invece di 11');
+  const contaRuoli = r => titolari.filter(t => t.role === r).length;
+  const modulo = sq.modulo || [contaRuoli('D'), contaRuoli('C'), contaRuoli('A')].join('-');
+  return { trovata: true, lato: i, squadra: sq.nome, avversario: squadre[1 - i].nome, modulo, titolari, panchina, sconosciuti, avvisi };
+}
+
+// La giornata di Serie A a cui appartiene la partita. La pagina della lega
+// numera i SUOI turni (round 7 puo essere la 11a di Serie A): se la pagina
+// dice "Na giornata di Serie A" vale quella, altrimenti l'ultima giornata
+// gia cominciata. Nel riquadro di conferma l'utente puo cambiarla.
+function giornataPerFormazione(dati, adesso) {
+  const dallaPagina = parseInt(dati && dati.g, 10);
+  if (dallaPagina >= 1 && dallaPagina <= 38) return dallaPagina;
+  const ora = adesso || Date.now();
+  let scelta = null;
+  (calendario.giornate || []).forEach(g => {
+    const num = parseInt(g.num, 10);
+    const reale = finestraRealeGiornata(num);
+    const inizio = reale ? reale.primo : (g.date ? new Date(g.date).getTime() - 2 * 86400000 : null);
+    if (inizio && inizio <= ora && (scelta === null || num > scelta)) scelta = num;
+  });
+  if (scelta !== null) return scelta;
+  const idx = findCurrentGiornataIdx();
+  return idx >= 0 ? parseInt(calendario.giornate[idx].num, 10) : null;
+}
+
+function salvaFormazioneSchierata(num, f, dati) {
+  if (!oracleState.schierate || typeof oracleState.schierate !== 'object') oracleState.schierate = {};
+  const pulisci = l => l.map(x => ({ key: x.key, role: x.role, name: x.name }));
+  oracleState.schierate[num] = {
+    modulo: f.modulo, titolari: pulisci(f.titolari), panchina: pulisci(f.panchina),
+    squadra: f.squadra, avversario: f.avversario, fonte: 'leghe',
+    lettoISO: new Date(dati.letto || Date.now()).toISOString(), partita: String(dati.url || '').slice(0, 200),
+  };
+  oracleSaveState();
+}
+
+const IMPORT_FORMAZIONE_KEY = 'fantaoracle_import_formazione_v1';
+function raccogliImportFormazioneDaUrl() {
+  const dati = decodificaImportFormazione(location.hash);
+  if (dati === null) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  if (dati === undefined) { showToast('❌ La formazione arrivata da Leghe Fantacalcio non si legge: riprova dal segnalibro.'); return; }
+  try { sessionStorage.setItem(IMPORT_FORMAZIONE_KEY, JSON.stringify(dati)); } catch (e) {}
+}
+function importFormazioneInAttesa() {
+  try { const raw = sessionStorage.getItem(IMPORT_FORMAZIONE_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+}
+function avviaAttesaImportFormazione() {
+  raccogliImportFormazioneDaUrl();
+  if (!importFormazioneInAttesa()) return;
+  let giri = 0;
+  const t = setInterval(() => {
+    giri++;
+    if (importLeghePronto()) { clearInterval(t); mostraConfermaFormazione(); }
+    else if (giri === 20) showToast('⏳ Formazione di Leghe Fantacalcio ricevuta: accedi col tuo account per salvarla.');
+    else if (giri > 300) clearInterval(t);
+  }, 1000);
+}
+
+// Conferma esplicita, come per le rose: si vede cosa e stato letto, la
+// giornata (modificabile) e dove si scosta dall'Oracle, poi si salva.
+function mostraConfermaFormazione() {
+  const dati = importFormazioneInAttesa();
+  if (!dati) return;
+  const chiudi = () => { try { sessionStorage.removeItem(IMPORT_FORMAZIONE_KEY); } catch (e) {} const m = document.getElementById('importFormazioneModal'); if (m) m.remove(); };
+  const lega = legaPerImportLeghe(dati);
+  if (!lega) { chiudi(); showToast('❌ In FantaOracle non c\'e la lega "' + dati.lega + '": caricala una volta, poi riprova.'); return; }
+  if (activeLeagueId !== lega.id) switchToLeague(lega.id);
+  const rosa = [...players.starters, ...players.bench].filter(p => p && p.name && p.name !== '---' && !p.isEmpty);
+  const perCodice = new Map();
+  (Array.isArray(listinoGlobaleInMemoria) ? listinoGlobaleInMemoria : []).forEach(p => { if (p && p.codFanta) perCodice.set(String(p.codFanta), p.name); });
+  const f = formazioneMiaDaPartita(dati, rosa, getMyTeamName(), perCodice);
+  if (!f.trovata) { chiudi(); showToast('❌ In questa partita (' + f.squadre.join(' - ') + ') non riconosco la tua squadra.'); return; }
+  const gNum = giornataPerFormazione(dati);
+  const opzioni = [];
+  (calendario.giornate || []).forEach(g => { const k = parseInt(g.num, 10); if (gNum === null || Math.abs(k - gNum) <= 3) opzioni.push(k); });
+  if (gNum !== null && !opzioni.includes(gNum)) opzioni.push(gNum);
+  opzioni.sort((a, b) => a - b);
+  const elenco = l => l.map(x => '<span style="white-space:nowrap">' + '<span style="color:var(--muted);font-size:11px">' + escapeHtml(x.role || '') + '</span> ' + escapeHtml(x.name) + (x.fuoriRosa ? ' <span style="color:var(--orange)">?</span>' : '') + '</span>').join(', ');
+  const confronto = num => {
+    const snap = oracleState.snapshots && oracleState.snapshots[num];
+    const cons = snap && snap.consigliata;
+    if (!cons || !Array.isArray(cons.titolari)) return '<div style="margin-top:8px;color:var(--muted)">Per la G' + num + ' non ho la proposta dell\'Oracle da confrontare.</div>';
+    const mie = new Set(f.titolari.map(x => x.key)), sue = new Set(cons.titolari.map(x => x.key));
+    const soloTu = f.titolari.filter(x => !sue.has(x.key)).map(x => x.name), soloOracle = cons.titolari.filter(x => !mie.has(x.key)).map(x => x.name);
+    if (!soloTu.length && !soloOracle.length) return '<div style="margin-top:8px;color:var(--green)">Stessi 11 dell\'Oracle (G' + num + ', ' + escapeHtml(cons.modulo || '') + ').</div>';
+    return '<div style="margin-top:8px">Rispetto all\'Oracle (G' + num + ', ' + escapeHtml(cons.modulo || '') + '): <strong style="color:var(--gold)">solo tu</strong> ' + soloTu.map(escapeHtml).join(', ')
+      + ' · <strong style="color:var(--oracle)">solo Oracle</strong> ' + soloOracle.map(escapeHtml).join(', ') + '.</div>';
+  };
+  const gia = num => oracleState.schierate && oracleState.schierate[num] ? '<div style="margin-top:6px;color:var(--orange)">Per la G' + num + ' ce n\'e gia una salvata: verra sostituita.</div>' : '';
+  const modal = document.createElement('div');
+  modal.id = 'importFormazioneModal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);-webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);z-index:5600;display:flex;align-items:center;justify-content:center;padding:20px';
+  modal.innerHTML = '<div style="background:#160f2c;border:1px solid rgba(168,110,245,0.3);border-radius:18px;padding:26px;max-width:560px;width:100%;max-height:85vh;overflow-y:auto">'
+    + '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:22px;letter-spacing:2px;color:var(--oracle)">FORMAZIONE LETTA DA LEGHE FANTACALCIO</div>'
+    + '<div style="font-size:13px;color:var(--text);line-height:1.6;margin-top:10px">Lega <strong>' + escapeHtml(lega.name) + '</strong> · <strong>' + escapeHtml(f.squadra) + '</strong> contro ' + escapeHtml(f.avversario) + ' · modulo <strong>' + escapeHtml(f.modulo) + '</strong>'
+    + '<div style="margin-top:10px">Giornata di Serie A: <select id="importFormazioneG" style="background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:3px 6px">'
+    + opzioni.map(k => '<option value="' + k + '"' + (k === gNum ? ' selected' : '') + '>G' + k + '</option>').join('') + '</select>'
+    + (dati.g ? '' : ' <span style="color:var(--muted);font-size:12px">controlla che sia giusta: la pagina della lega non la dice</span>') + '</div>'
+    + '<div style="margin-top:10px"><strong>Titolari:</strong> ' + elenco(f.titolari) + '</div>'
+    + '<div style="margin-top:6px"><strong>Panchina</strong> <span style="color:var(--muted);font-size:12px">(nell\'ordine dei cambi)</span>: ' + (f.panchina.length ? elenco(f.panchina) : '<span style="color:var(--muted)">vuota</span>') + '</div>'
+    + (f.sconosciuti.length ? '<div style="margin-top:8px;color:var(--orange)">Non li trovo nella tua rosa (forse la rosa e vecchia: aggiornala da Leghe): ' + f.sconosciuti.map(escapeHtml).join(', ') + '. Restano, ma senza voto nella misura.</div>' : '')
+    + (f.avvisi.length ? '<div style="margin-top:8px;color:var(--orange)">⚠ ' + f.avvisi.map(escapeHtml).join('; ') + '.</div>' : '')
+    + '<div id="importFormazioneConfronto">' + (gNum !== null ? confronto(gNum) + gia(gNum) : '') + '</div>'
+    + '</div>'
+    + '<div style="display:flex;gap:10px;margin-top:18px">'
+    + '<button id="importFormazioneNo" class="fo-btn fo-btn--neutro" style="flex:1">Annulla</button>'
+    + '<button id="importFormazioneSi" class="fo-btn fo-btn--oro" style="flex:2;font-family:\'Bebas Neue\',sans-serif;letter-spacing:2px">SALVA LA MIA FORMAZIONE</button>'
+    + '</div></div>';
+  document.body.appendChild(modal);
+  const sel = document.getElementById('importFormazioneG');
+  if (sel) sel.onchange = () => { const k = parseInt(sel.value, 10); document.getElementById('importFormazioneConfronto').innerHTML = confronto(k) + gia(k); };
+  document.getElementById('importFormazioneNo').onclick = chiudi;
+  document.getElementById('importFormazioneSi').onclick = () => {
+    const k = sel ? parseInt(sel.value, 10) : gNum;
+    if (!(k >= 1)) { showToast('❌ Scegli la giornata.'); return; }
+    chiudi();
+    salvaFormazioneSchierata(k, f, dati);
+    showToast('✅ Formazione G' + k + ' salvata: entra nel confronto con l\'Oracle quando escono i voti.');
+  };
+}
+try { raccogliImportFormazioneDaUrl(); } catch (e) {}
+
 function parseListinoWithSheetJS(data, fileName, opts) {
   const workbook = XLSX.read(data, opts);
   
@@ -7090,6 +7361,7 @@ function oracleDefaultState() {
   return {
     history: [],
     snapshots: {},
+    schierate: {},
     calib: { biasByRole: { P:0, D:0, C:0, A:0 }, samples: 0, hits: 0 },
     lastRun: null,
   };
@@ -7104,6 +7376,8 @@ function oracleLoadState() {
     if (saved && typeof saved === 'object') {
       oracleState.history = Array.isArray(saved.history) ? saved.history : [];
       oracleState.snapshots = saved.snapshots && typeof saved.snapshots === 'object' ? saved.snapshots : {};
+      // Formazioni schierate davvero su Leghe Fantacalcio (segnalibro, 15/12).
+      oracleState.schierate = saved.schierate && typeof saved.schierate === 'object' ? saved.schierate : {};
       if (saved.calib && saved.calib.biasByRole) oracleState.calib = saved.calib;
       oracleState.lastRun = saved.lastRun || null;
       oracleState.rulesProfileId = saved.rulesProfileId || null;
@@ -7122,6 +7396,10 @@ function oracleSaveState() {
     const snapNums = Object.keys(oracleState.snapshots).map(Number).sort((a,b) => a-b);
     while (snapNums.length > 12) {
       delete oracleState.snapshots[snapNums.shift()];
+    }
+    if (oracleState.schierate && typeof oracleState.schierate === 'object') {
+      const nums = Object.keys(oracleState.schierate).map(Number).sort((a,b) => a-b);
+      while (nums.length > 40) delete oracleState.schierate[nums.shift()];
     }
     localStorage.setItem(nsKey(ORACLE_STATE_KEY), JSON.stringify(oracleState));
   } catch(e) { console.warn('[Oracle] save state', e); }
@@ -10404,6 +10682,7 @@ function enterApp(ev) {
     loadRosterFromStorage();
     loadCalendarioFromStorage();
     try { avviaAttesaImportLeghe(); } catch (e) { console.warn('[Leghe] import', e); }
+    try { avviaAttesaImportFormazione(); } catch (e) { console.warn('[Leghe] formazione', e); }
     try { proponiRegaloInAttesa(); } catch (e) { console.warn('[Regalo]', e); }
     oracleLoadState();
     updateListinoBadge();
@@ -16985,15 +17264,16 @@ async function misuraOracleRetro() {
     } else if (formLeghe.length) {
       const perLega = {};
       formLeghe.forEach(r => {
-        const t = perLega[r.lega] = perLega[r.lega] || { n: 0, oracle: 0, ingenua: 0, ottimo: 0, conIngenua: 0 };
+        const t = perLega[r.lega] = perLega[r.lega] || { n: 0, oracle: 0, ingenua: 0, ottimo: 0, conIngenua: 0, conTu: 0, tu: 0, oracleConTu: 0 };
         t.n++; t.oracle += r.oracle.punti; t.ottimo += r.ottimo ? r.ottimo.punti : r.oracle.punti;
         if (r.ingenua) { t.ingenua += r.ingenua.punti; t.conIngenua++; }
+        if (r.tu) { t.tu += r.tu.punti; t.oracleConTu += r.oracle.punti; t.conTu++; }
       });
       const colore = v => v > 0.05 ? 'var(--green)' : (v < -0.05 ? 'var(--red)' : 'var(--muted)');
       htmlFormazioni = '<div style="margin-top:12px;font-family:\'DM Mono\',monospace;font-size:12px">'
         + '<div style="color:var(--muted);margin-bottom:4px"><span style="color:var(--oracle)">formazioni consigliate</span> per lega, come mostrate all\'utente all\'ultima apertura prima del calcio d\'inizio · punti con le sostituzioni dalla panchina · fantavoto Fantacalcio senza modificatore difesa</div>'
         + '<table style="width:100%;border-collapse:collapse">'
-        + '<tr style="color:var(--muted);text-align:right"><th style="text-align:left;padding:4px">lega · giornata</th><th>modulo</th><th title="undici consigliato dall\'Oracle all\'ultima apertura, con le sostituzioni">Oracle</th><th title="undici rimasto sul campo dell\'app, se l\'utente ha scelto un modulo o dei cambi suoi; = se coincide con l\'Oracle">campo</th><th title="undici per fantamedia tra i disponibili allo stesso momento">ingenua</th><th title="miglior undici a posteriori coi voti veri">perfetto</th><th title="Oracle meno ingenua: sopra zero l\'Oracle aggiunge punti">vs ingenua</th><th title="quanto manca all\'undici perfetto">a perfetto</th></tr>'
+        + '<tr style="color:var(--muted);text-align:right"><th style="text-align:left;padding:4px">lega · giornata</th><th>modulo</th><th title="undici consigliato dall\'Oracle all\'ultima apertura, con le sostituzioni">Oracle</th><th title="undici rimasto sul campo dell\'app, se l\'utente ha scelto un modulo o dei cambi suoi; = se coincide con l\'Oracle">campo</th><th title="formazione schierata davvero su Leghe Fantacalcio (segnalibro ⚡ Formazione), con lo scarto dall\'Oracle">tu</th><th title="undici per fantamedia tra i disponibili allo stesso momento">ingenua</th><th title="miglior undici a posteriori coi voti veri">perfetto</th><th title="Oracle meno ingenua: sopra zero l\'Oracle aggiunge punti">vs ingenua</th><th title="quanto manca all\'undici perfetto">a perfetto</th></tr>'
         + formLeghe.map(r => {
           const dIng = r.ingenua ? r.oracle.punti - r.ingenua.punti : null;
           const gap = r.ottimo ? r.ottimo.punti - r.oracle.punti : null;
@@ -17001,11 +17281,12 @@ async function misuraOracleRetro() {
             + '<td style="text-align:left;padding:4px">' + escapeHtml(r.lega) + ' · G' + r.g + '</td><td>' + escapeHtml(r.modulo || '—') + '</td>'
             + '<td>' + r.oracle.punti.toFixed(1) + (r.oracle.sostituzioni ? ' <span style="color:var(--muted)">(' + r.oracle.sostituzioni + ' cambi' + (r.oracle.senzaVoto ? ', ' + r.oracle.senzaVoto + ' in 10' : '') + ')</span>' : '') + '</td>'
             + '<td>' + (r.campo ? r.campo.punti.toFixed(1) + ' <span style="color:var(--muted)">' + escapeHtml(r.campo.modulo || '') + '</span> <span style="color:' + colore(r.campo.punti - r.oracle.punti) + '">' + segno1(r.campo.punti - r.oracle.punti) + '</span>' : '<span style="color:var(--muted)">=</span>') + '</td>'
+            + '<td>' + (r.tu ? r.tu.punti.toFixed(1) + ' <span style="color:var(--muted)">' + escapeHtml(r.tu.modulo || '') + '</span> <span style="color:' + colore(r.tu.punti - r.oracle.punti) + '">' + segno1(r.tu.punti - r.oracle.punti) + '</span>' : '<span style="color:var(--muted)">—</span>') + '</td>'
             + '<td>' + (r.ingenua ? r.ingenua.punti.toFixed(1) : '—') + '</td>'
             + '<td>' + (r.ottimo ? r.ottimo.punti.toFixed(1) + ' <span style="color:var(--muted)">' + escapeHtml(r.ottimo.modulo) + '</span>' : '—') + '</td>'
             + '<td style="color:' + (dIng === null ? 'var(--muted)' : colore(dIng)) + '">' + (dIng === null ? '—' : segno1(dIng)) + '</td>'
             + '<td>' + (gap === null ? '—' : segno1(-gap)) + '</td></tr>'
-            + (r.lasciati.length ? '<tr><td colspan="8" style="text-align:left;padding:0 4px 6px;color:var(--muted);font-size:11px">lasciati fuori: '
+            + (r.lasciati.length ? '<tr><td colspan="9" style="text-align:left;padding:0 4px 6px;color:var(--muted);font-size:11px">lasciati fuori: '
               + r.lasciati.slice(0, 5).map(x => escapeHtml(x.name) + ' ' + x.voto.toFixed(1)).join(', ') + '</td></tr>' : '');
         }).join('')
         + Object.keys(perLega).sort().map(l => {
@@ -17013,13 +17294,15 @@ async function misuraOracleRetro() {
           const dIng = t.conIngenua ? (t.oracle - t.ingenua) / t.conIngenua : null;
           return '<tr style="text-align:right;border-top:2px solid var(--border);font-weight:600">'
             + '<td style="text-align:left;padding:4px">' + escapeHtml(l) + ' · media su ' + t.n + '</td><td></td>'
-            + '<td>' + (t.oracle / t.n).toFixed(1) + '</td><td></td><td>' + (t.conIngenua ? (t.ingenua / t.conIngenua).toFixed(1) : '—') + '</td><td>' + (t.ottimo / t.n).toFixed(1) + '</td>'
+            + '<td>' + (t.oracle / t.n).toFixed(1) + '</td><td></td>'
+            + '<td>' + (t.conTu ? (t.tu / t.conTu).toFixed(1) + ' <span style="color:' + colore((t.tu - t.oracleConTu) / t.conTu) + '">' + segno1((t.tu - t.oracleConTu) / t.conTu) + '</span> <span style="color:var(--muted)">su ' + t.conTu + '</span>' : '—') + '</td>'
+            + '<td>' + (t.conIngenua ? (t.ingenua / t.conIngenua).toFixed(1) : '—') + '</td><td>' + (t.ottimo / t.n).toFixed(1) + '</td>'
             + '<td style="color:' + (dIng === null ? 'var(--muted)' : colore(dIng)) + '">' + (dIng === null ? '—' : segno1(dIng)) + '</td>'
             + '<td>' + segno1(-(t.ottimo - t.oracle) / t.n) + '</td></tr>';
         }).join('')
         + '</table>'
         + '<div class="admin-tools-note">Il numero che conta e <strong>vs ingenua</strong>: punti a giornata che l\'Oracle aggiunge rispetto a chi schiera per fantamedia tra i disponibili. '
-        + '<strong>a perfetto</strong> e la distanza dall\'undici che nessuno indovina. <strong>campo</strong> e l\'undici rimasto sul campo dell\'app quando l\'utente ha scelto un modulo o dei cambi suoi, con lo scarto dall\'Oracle. La formazione schierata su Leghe Fantacalcio non e nell\'app: si confronta a mano.</div>'
+        + '<strong>a perfetto</strong> e la distanza dall\'undici che nessuno indovina. <strong>campo</strong> e l\'undici rimasto sul campo dell\'app quando l\'utente ha scelto un modulo o dei cambi suoi, con lo scarto dall\'Oracle. <strong>tu</strong> e la formazione schierata davvero su Leghe Fantacalcio, portata col segnalibro ⚡ Formazione: lo scarto e dall\'Oracle (sopra zero hai fatto meglio tu); in media solo sulle giornate in cui c\'e.</div>'
         + '</div>';
     } else {
       htmlFormazioni = '<div style="margin-top:12px;font-size:12px;color:var(--muted)">Formazioni di lega: nessuno snapshot con proposta Oracle e voti disponibili (li scrive il browser dell\'utente aprendo il tab Oracle, dalla G12).</div>';
@@ -17198,7 +17481,8 @@ function formazioneIngenua(all, rules, fmOf, disponibile) {
 // calcio d'inizio (runOracleEngine): e cio che ha visto davvero, non una foto
 // dell'admin. Le leghe di Sacha stanno sul suo account giocatore, non su
 // quello admin: per questo la misura legge il cloud e non il browser.
-// La formazione davvero schierata dall'utente non e nell'app: si confronta a mano.
+// La formazione davvero schierata dall'utente arriva col segnalibro "⚡ Formazione"
+// (oracleState.schierate, dal 15/12): colonna "tu". Senza, si confronta a mano.
 async function misuraFormazioniLeghe(giornate, client) {
   if (!client || !currentUser) return [];
   const { data: stati, error } = await client.from('oracle_states').select('league_id, user_id, state');
@@ -17235,11 +17519,16 @@ async function misuraFormazioniLeghe(giornate, client) {
         ? Object.assign(puntiFormazione(f.lineup, f.bench, voti, f.sostituzioni), { modulo: f.modulo }) : null;
       const ingenua = f.ingenua && Array.isArray(f.ingenua.titolari)
         ? puntiFormazione(f.ingenua.titolari, f.ingenua.panchina, voti, f.sostituzioni) : null;
-      const ottimo = ottimoAPosteriori(rosa, voti, f.moduli, formations);
+      // La formazione schierata davvero su Leghe Fantacalcio, se l'utente
+      // l'ha portata col segnalibro (dal 15/12): stesse regole di sostituzione.
+      const sch = row.state && row.state.schierate && row.state.schierate[g];
+      const tu = sch && Array.isArray(sch.titolari) && sch.titolari.length
+        ? Object.assign(puntiFormazione(sch.titolari, sch.panchina || [], voti, f.sostituzioni), { modulo: sch.modulo || '' }) : null;
+      const ottimo = ottimoAPosteriori(rosa.concat(tu ? sch.titolari.concat(sch.panchina || []) : []), voti, f.moduli, formations);
       if (!ottimo) return;
       const inCampo = new Set(oracle.schierati.filter(x => x.voto !== null).map(x => x.key));
       const lasciati = ottimo.scelti.filter(x => !inCampo.has(x.key)).sort((a, b) => b.voto - a.voto);
-      out.push({ lega: nomeDi[row.league_id] || String(row.league_id).slice(0, 8), g, modulo: cons.modulo || f.modulo, dateISO: f.dateISO, oracle, campo, ingenua, ottimo, lasciati });
+      out.push({ lega: nomeDi[row.league_id] || String(row.league_id).slice(0, 8), g, modulo: cons.modulo || f.modulo, dateISO: f.dateISO, oracle, campo, tu, ingenua, ottimo, lasciati });
     });
   });
   out.sort((a, b) => a.lega.localeCompare(b.lega) || a.g - b.g);
