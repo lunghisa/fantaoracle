@@ -41,7 +41,7 @@ function motore(opts = {}) {
   vm.runInContext(constante('PVOTO_CALIBRAZIONE'), c);
   vm.runInContext('const VALORE_SENZA_VOTO = 5.0;', c);
   // costanti del motore lette dal sorgente vero, non ricopiate
-  for (const k of ['BASE_PORTIERI', 'BONUS_RIGORISTA']) { const m = html.match(new RegExp('const ' + k + ' = ([0-9.]+);')); assert(m, k + ' presente'); vm.runInContext('const ' + k + ' = ' + m[1] + ';', c); }
+  for (const k of ['BASE_PORTIERI', 'BONUS_RIGORISTA', 'PESO_FORMA']) { const m = html.match(new RegExp('const ' + k + ' = ([0-9.]+);')); assert(m, k + ' presente'); vm.runInContext('const ' + k + ' = ' + m[1] + ';', c); }
   if (opts.probabili) vm.runInContext('var probabiliState = ' + JSON.stringify({ map: opts.probabili }) + ';', c);
   vm.runInContext(constante('FATTORI_MOTORE'), c);
   return c;
@@ -240,7 +240,7 @@ test('Portieri: la forma non entra, l\'avversario pesa il doppio; difensori inva
   assert.equal(sommer.parts.base, 6.2); assert.equal(falcone.parts.base, 6.2);
   assert.ok(sommer.factors.some(f => /base uguale per tutti/.test(f)));
   assert.ok(sommer.expected > falcone.expected, 'a pari base decide l\'avversario');
-  assert.ok(bastoni.parts.forma > 0.1, 'difensore: la forma resta (' + bastoni.parts.forma + ')');
+  assert.ok(bastoni.parts.forma > 0.05, 'difensore: la forma resta (dimezzata il 22/12) (' + bastoni.parts.forma + ')');
   assert.equal(bastoni.parts.oppAdj, 0.25, 'difensore contro il Lecce: tetto 0.25');
   assert.equal(sommer.parts.oppAdj, 0.5, 'portiere contro il Lecce: tetto 0.5');
   assert.equal(falcone.parts.oppAdj, -0.5, 'portiere contro l\'Inter: -0.5');

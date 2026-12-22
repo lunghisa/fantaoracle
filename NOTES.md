@@ -298,6 +298,14 @@ L'Oracle è passato da mockup a motore reale, in più passi:
       Non legge niente da solo: un sito non può leggere le pagine di un altro.
       Per un clic unico servirebbe un'estensione del browser, non fatta.
 
+24. **Forma dimezzata (22/12/2026, misura G9–G16).** Peso dei voti recenti da
+    0.35 a 0.175 (`PESO_FORMA`, motore e misura retro). Sui titolari di
+    movimento con voto (1000 casi, foto G9–G16) togliere la forma migliora
+    l'ordine in 5 giornate su 7 (corr 0.314 → 0.331, MAE 0.735 → 0.723), ma
+    la G16 va nel verso opposto: differenza piccola, per questo dimezzata e
+    non spenta. Caso G16 Fagioli: Højlund in panchina per forma −0.28, poi 9.5.
+    Rimisurare alla G19 insieme al modificatore difesa (§15).
+
 10. **Rigoristi designati.** Pannello in Admin → Listone ("🎯 RIGORISTI
     DESIGNATI"): righe `Squadra: Nome`. Il salvataggio aggiorna il listone
     attivo su Supabase (flag `rigorista` dentro il campo `players` già

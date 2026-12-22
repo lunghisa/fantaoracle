@@ -7600,6 +7600,12 @@ const BASE_PORTIERI = 6.2;
 // quanto dica gia la loro media, che i rigori segnati li contiene: rispetto
 // agli altri centrocampisti e attaccanti il +0.35 li gonfiava di 0.45.
 const BONUS_RIGORISTA = 0.1;
+// FORMA: peso dei voti recenti da 0.35 a 0.175 (22/12/2026, misura G9-G16).
+// Sui titolari di movimento (1000 casi con voto) togliere la forma migliora
+// l'ordine in 5 giornate su 7 (corr 0.314 -> 0.331), la G16 va nel verso
+// opposto: differenza piccola, quindi dimezzata e non spenta. Rimisurare
+// alla G19. Stesso peso nella misura retro (misuraOracleRetro).
+const PESO_FORMA = 0.175;
 const PVOTO_CALIBRAZIONE = [[0, 0.10], [20, 0.27], [50, 0.48], [55, 0.79], [80, 0.94], [100, 0.97]];
 function pVotoDaPerc(perc) {
   const x = Math.max(0, Math.min(100, Number(perc) || 0));
@@ -7716,7 +7722,7 @@ function oraclePredictPlayer(p, ratings, alerted, titSig) {
     conf += 15;
   } else if (recent.length >= 2) {
     const formAvg = recent.reduce((a,b) => a+b, 0) / recent.length;
-    exp = base * 0.65 + formAvg * 0.35;
+    exp = base * (1 - PESO_FORMA) + formAvg * PESO_FORMA;
     formaAdj = exp - base;
     conf += 15;
     const d = formAvg - base;
@@ -17182,7 +17188,7 @@ function misuraFantavotoAttesoHtml(righe, nomeRegole) {
 
 // Ricostruisce, per ogni giornata con voti pubblicati, una previsione BASE
 // con i soli ingredienti STORICIZZATI nel cloud: voti admin delle giornate
-// precedenti (base + forma, stessi pesi del motore: 0.65/0.35), consenso
+// precedenti (base + forma, stesso peso del motore: PESO_FORMA), consenso
 // fonti della giornata (global_consigli, +0.1 ai consigliati), casa/trasferta (±0.075),
 // rigorista (+0.1 dal listone attivo, come il motore). Poi la confronta con l'andamento
 // reale della giornata, sulla STESSA scala del motore (formSignal).
@@ -17236,7 +17242,7 @@ async function misuraOracleRetro() {
         if (!prima.length) return; // nessuna base retro: fuori dal confronto
         const base = prima.reduce((a, b) => a + b, 0) / prima.length;
         const ultime = prima.slice(-2);
-        let exp = ultime.length >= 2 ? base * 0.65 + (ultime.reduce((a, b) => a + b, 0) / ultime.length) * 0.35 : base;
+        let exp = ultime.length >= 2 ? base * (1 - PESO_FORMA) + (ultime.reduce((a, b) => a + b, 0) / ultime.length) * PESO_FORMA : base;
         const team = (G.votes[key] && G.votes[key].team) || '';
         const casa = casaDi(team, G.giornata);
         if (casa !== null) exp += casa ? 0.075 : -0.075;
