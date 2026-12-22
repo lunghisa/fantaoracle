@@ -13663,6 +13663,29 @@ async function saveRigoristi() {
 // quel dato serviva solo finche non c'erano voti veri, e da qui in avanti
 // i voti veri arrivano proprio da questo pannello.
 let adminVotiDaFile = {};   // key -> {v, name, team} dal file caricato
+// Giornata scritta DENTRO il file voti caricato (null se non si legge).
+let adminVotiGiornataFile = null;
+
+// Il file voti di Fantacalcio.it dice di che giornata e: nel nome
+// (Voti_Fantacalcio_Stagione_2026_27_Giornata_16.xlsx) e nella prima cella
+// di ogni foglio ("Voti Fantacalcio 16ª giornata di campionato"). Il 21/12
+// i voti della G16 sono finiti sotto la G15 perche la casella GIORNATA
+// propone la prima giornata senza voti, e la G15 non era mai stata caricata:
+// da qui in poi la giornata la dice il file, non la casella.
+function giornataDalFileVoti(wb, nomeFile) {
+  const ok = n => (n >= 1 && n <= 38) ? n : null;
+  try {
+    const sheets = (wb && wb.SheetNames) || [];
+    for (const sn of sheets) {
+      const ws = wb.Sheets[sn];
+      const a1 = ws && ws.A1 ? String(ws.A1.v == null ? '' : ws.A1.v) : '';
+      const m = a1.match(/(\d{1,2})\s*[ªa°º]?\s*giornata/i) || a1.match(/giornata\s*(\d{1,2})/i);
+      if (m && ok(parseInt(m[1], 10))) return parseInt(m[1], 10);
+    }
+  } catch (e) {}
+  const f = String(nomeFile || '').match(/giornata[_\s-]*(\d{1,2})/i);
+  return f ? ok(parseInt(f[1], 10)) : null;
+}
 
 // Modifiche nei form admin non ancora salvate. E la cosa che e appena
 // costata a Sacha una lista di rigoristi: incollata, ricaricata la pagina
@@ -13753,6 +13776,15 @@ function handleAdminVotiFile(event) {
       adminVotiDaFile = trovati;
       const n = Object.keys(trovati).length;
       let msg = '✓ ' + n + ' voti letti dal file e abbinati al listone.';
+      adminVotiGiornataFile = giornataDalFileVoti(wb, file.name);
+      const numEl = document.getElementById('adminVotiGiornata');
+      if (adminVotiGiornataFile && numEl) {
+        const prima = parseInt(numEl.value, 10);
+        numEl.value = adminVotiGiornataFile;
+        msg += prima && prima !== adminVotiGiornataFile
+          ? ' 📅 Il file è della giornata ' + adminVotiGiornataFile + ': ho messo ' + adminVotiGiornataFile + ' al posto di ' + prima + '.'
+          : ' 📅 Giornata ' + adminVotiGiornataFile + ' (letta dal file).';
+      }
       if (nonAbbinati.length > 0) {
         msg += ' ⚠️ Non abbinati (' + nonAbbinati.length + '): ' + nonAbbinati.slice(0, 12).join(', ')
              + (nonAbbinati.length > 12 ? '…' : '') + ' — aggiungili a mano qui sotto.';
@@ -13815,6 +13847,18 @@ async function publishGlobalVoti() {
   const { votes, scarti } = votiPendentiAdmin();
   const count = Object.keys(votes).length;
   if (count === 0) { showAdminFeedback('Voti', '⚠️ Nessun voto da pubblicare: carica il file o scrivi le righe.', 'error'); return; }
+  // Giornata del file diversa da quella nella casella: quasi sempre uno
+  // sbaglio (21/12: voti G16 pubblicati come G15). Si chiede, non si vieta.
+  if (adminVotiGiornataFile && Object.keys(adminVotiDaFile).length > 0 && adminVotiGiornataFile !== num) {
+    const ok = confirm(
+      'Il file voti è della giornata ' + adminVotiGiornataFile + ', ma stai pubblicando come giornata ' + num + '.\n\n' +
+      'Se pubblichi, tutti gli utenti vedranno questi voti sotto la giornata ' + num + '.\n\nPubblicare lo stesso come giornata ' + num + '?'
+    );
+    if (!ok) {
+      showAdminFeedback('Voti', 'Pubblicazione annullata: correggi il numero della giornata (il file dice ' + adminVotiGiornataFile + ').', 'info');
+      return;
+    }
+  }
   const btn = document.getElementById('adminVotiPublishBtn');
   if (btn) { btn.disabled = true; btn.textContent = '⏳ PUBBLICAZIONE...'; }
   const client = await ensureSupabaseReady();
@@ -13871,6 +13915,7 @@ async function publishGlobalVoti() {
     showAdminFeedback('Voti', msg, scarti.length ? 'info' : 'success');
     modificheAdminNonSalvate = false;
     adminVotiDaFile = {};
+    adminVotiGiornataFile = null;
     const ta = document.getElementById('adminVotiManualInput'); if (ta) ta.value = '';
     const gn = document.getElementById('adminVotiGiornata'); if (gn) gn.value = '';
     aggiornaAdminVotiCount();
