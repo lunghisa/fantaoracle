@@ -15377,13 +15377,21 @@ async function applyGlobalListinoAndCalendar() {
       calData.matches.forEach(m => {
         const num = parseInt(m.giornata) || 0;
         if (!byGiornata[num]) byGiornata[num] = { num, date: null, dateStr: '', matches: [] };
-        if (m.data && !byGiornata[num].dateStr) {
-          byGiornata[num].dateStr = m.data;
+        if (m.data) {
           // parseDateIT (non new Date()) perché le date arrivano in gg/mm/aaaa:
           // il costruttore Date interpreta "dd/mm/yyyy" come mm/dd/yyyy (US),
           // producendo date sbagliate o Invalid Date.
+          // Data della giornata = quella della sua ULTIMA partita: il csv puo
+          // portare la data vera di ogni partita (G17 da sabato 2/1 a
+          // domenica 3/1), e senza calendario reale la giornata deve restare
+          // aperta fino all'ultimo posticipo (findCurrentGiornataIdxCalc).
           const d = parseDateIT(m.data);
-          if (d) byGiornata[num].date = d;
+          if (d && (!byGiornata[num].date || d > byGiornata[num].date)) {
+            byGiornata[num].date = d;
+            byGiornata[num].dateStr = m.data;
+          } else if (!d && !byGiornata[num].dateStr) {
+            byGiornata[num].dateStr = m.data;
+          }
         }
         byGiornata[num].matches.push({
           home: (m.casa || '').trim(),
